@@ -1,0 +1,26 @@
+<script>
+/* Lista "Atualidade dos dados" do rodapé das páginas de Compras */
+window.PainelCompras = {
+  /** aviso no topo quando os dados estão parados há mais de 30 dias */
+  avisoDados(ate, oque, consequencia) {
+    const caixa = document.querySelector("[data-aviso-dados]");
+    if (!caixa || !ate) return;
+    const dias = Math.floor((Date.now() - new Date(ate.slice(0, 10) + "T00:00:00")) / 86400000);
+    caixa.hidden = dias <= 30;
+    caixa.textContent = `${oque} vão só até ${new Date(ate.slice(0, 10) + "T00:00:00").toLocaleDateString("pt-BR")} (${dias} dias atrás): `
+      + `a importação parece ter parado. ${consequencia}`;
+  },
+  atualidade(linhas) {
+    const ul = document.querySelector("[data-atualidade]");
+    if (!ul) return;
+    if (!linhas || !linhas.length) { ul.innerHTML = "<li>Nenhuma importação registrada.</li>"; return; }
+    const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+    ul.innerHTML = linhas.map((l) => {
+      const quando = l.ultima_ok ? `última importação sem erro em ${new Date(l.ultima_ok).toLocaleString("pt-BR")}`
+                                 : "nenhuma importação concluída sem erro";
+      const alerta = l.ultima_com_erro ? ' <strong>· a última execução deu erro</strong>' : "";
+      return `<li>${esc(l.nome)}: ${esc(quando)}${alerta}</li>`;
+    }).join("");
+  },
+};
+</script>

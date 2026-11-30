@@ -1,0 +1,14 @@
+{% load static %}<!doctype html>
+<html lang="pt-br">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block titulo %}Painéis de indicadores{% endblock %} · i9 TMG</title>
+  <link rel="icon" type="image/png" href="{% static 'paineis/marca/i9-favicon.png' %}">
+  {% block head_extra %}{% endblock %}
+</head>
+<body>
+  {% block conteudo %}{% endblock %}
+  {% block scripts %}{% endblock %}
+</body>
+</html>

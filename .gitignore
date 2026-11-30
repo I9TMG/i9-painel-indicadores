@@ -1,0 +1,8 @@
+.venv/
+.env
+__pycache__/
+*.pyc
+db.sqlite3
+dev_local.sqlite3
+staticfiles/
+tunel.ps1

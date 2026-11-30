@@ -1,0 +1,82 @@
+{% extends "paineis/base_painel.html" %}
+
+{% block painel %}
+<div class="pr-kpis">
+  <div class="kpi" data-kpi="dias"><span class="kpi-rotulo">Dias de ponto analisados</span><span class="kpi-valor">—</span><span class="kpi-nota"></span></div>
+  <div class="kpi" data-kpi="regular"><span class="kpi-rotulo">Regulares</span><span class="kpi-valor">—</span><span class="kpi-nota"></span></div>
+  <div class="kpi alerta" data-kpi="pendencia"><span class="kpi-rotulo">Com pendência</span><span class="kpi-valor">—</span><span class="kpi-nota"></span></div>
+  <div class="kpi" data-kpi="revisao"><span class="kpi-rotulo">Em revisão</span><span class="kpi-valor">—</span><span class="kpi-nota"></span></div>
+</div>
+
+<div class="pr-grade">
+  <section class="cartao largo" id="c-mensal">
+    <header><h2>Dias fora do padrão</h2><p class="sub">Dias de ponto não regulares, por classificação e mês · 12 meses · fonte: RHID · os regulares estão na tabela</p></header>
+    <div class="grafico"></div>
+  </section>
+  <section class="cartao" id="c-setores">
+    <header><h2>% de dias com pendência por setor</h2><p class="sub" data-setores-sub>Últimos 3 meses</p></header>
+    <div class="grafico alto"></div>
+  </section>
+  <section class="cartao" id="c-motivos">
+    <header><h2>Principais motivos de pendência e revisão</h2><p class="sub">Últimos 3 meses</p></header>
+    <div class="grafico alto"></div>
+  </section>
+</div>
+{% endblock %}
+
+{% block aguardando %}
+<section class="pr-aguardando">
+  <h3>Indicadores que aparecem quando o RH passar a registrar no sistema</h3>
+  <ul>
+    <li>Taxa de absenteísmo e horas extras por setor: a tabela de horas (normais, falta, extras e abono) ainda está vazia.</li>
+  </ul>
+</section>
+{% endblock %}
+
+{% block painel_script %}
+<script>
+Painel.iniciar(function (d) {
+  const { fmt, barras, semDados, tabela, kpi } = Painel;
+  const r = d.resumo;
+  kpi("dias", fmt.int(r.dias_analisados), r.ultima_data ? `últimos 30 dias · último dia: ${fmt.data(r.ultima_data)}` : "sem dados");
+  kpi("regular", fmt.pct(r.pct_regular), `${fmt.int(r.regular)} dias`);
+  kpi("pendencia", fmt.pct(r.pct_pendencia), `${fmt.int(r.pendencia)} dias`);
+  kpi("revisao", fmt.pct(r.pct_revisao), `${fmt.int(r.revisao)} dias`);
+
+  // Cada classificação tem cor fixa (a mesma em todos os gráficos de ponto)
+  const classes = [
+    ["pendencia", "Pendência", "--serie-2"], ["justificado", "Justificado", "--serie-3"],
+    ["revisao", "Revisão", "--serie-4"], ["dispensado", "Dispensado", "--serie-5"],
+  ];
+  if (!d.mensal.length) semDados("c-mensal");
+  else barras("c-mensal", { empilhado: true, rotulos: d.mensal.map((m) => fmt.mes(m.mes)),
+    series: classes.map(([campo, nome, cor]) => ({ nome, cor, dados: d.mensal.map((m) => m[campo]) })) });
+  tabela("c-mensal", [
+    { campo: "mes", titulo: "Mês", formato: "mes" }, { campo: "regular", titulo: "Regular", formato: "int" },
+    ...classes.map(([campo, nome]) => ({ campo, titulo: nome, formato: "int" })),
+  ], d.mensal);
+
+  document.querySelector("[data-setores-sub]").textContent = "Últimos 3 meses · dispensados não entram na conta" +
+    (d.setores_ocultos ? ` · ${d.setores_ocultos} setor(es) com menos de 3 pessoas ocultado(s)` : "");
+  if (!d.setores.length) semDados("c-setores");
+  else barras("c-setores", { horizontal: true, formato: "pct",
+    rotulos: d.setores.map((s) => s.setor), series: [{ nome: "Dias com pendência", dados: d.setores.map((s) => s.pct_pendencia) }] });
+  tabela("c-setores", [
+    { campo: "setor", titulo: "Setor", formato: "texto" }, { campo: "pct_pendencia", titulo: "% pendência", formato: "pct" },
+    { campo: "dias_considerados", titulo: "Dias considerados", formato: "int" }, { campo: "pessoas", titulo: "Pessoas", formato: "int" },
+  ], d.setores);
+
+  if (!d.motivos.length) semDados("c-motivos", "Nenhuma pendência ou revisão nos últimos 3 meses.");
+  else barras("c-motivos", { horizontal: true, empilhado: true,
+    rotulos: d.motivos.map((m) => m.motivo.length > 42 ? m.motivo.slice(0, 40) + "…" : m.motivo),
+    series: [
+      { nome: "Pendência", cor: "--serie-2", dados: d.motivos.map((m) => m.pendencia) },
+      { nome: "Revisão", cor: "--serie-4", dados: d.motivos.map((m) => m.revisao) },
+    ] });
+  tabela("c-motivos", [
+    { campo: "motivo", titulo: "Motivo", formato: "texto" }, { campo: "pendencia", titulo: "Pendência", formato: "int" },
+    { campo: "revisao", titulo: "Revisão", formato: "int" }, { campo: "ocorrencias", titulo: "Total", formato: "int" },
+  ], d.motivos);
+});
+</script>
+{% endblock %}

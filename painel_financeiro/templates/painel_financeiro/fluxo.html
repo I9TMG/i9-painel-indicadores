@@ -1,0 +1,51 @@
+{% extends "paineis/base_painel.html" %}
+
+{% block painel %}
+<div class="pr-kpis">
+  {% include "paineis/kpi.html" with nome="entradas" rotulo="Entradas previstas (12 semanas)" %}
+  {% include "paineis/kpi.html" with nome="saidas" rotulo="Saídas previstas (12 semanas)" %}
+  {% include "paineis/kpi.html" with nome="saldo" rotulo="Saldo do período" %}
+  {% include "paineis/kpi.html" with nome="vencidos" rotulo="Vencidos fora da conta" %}
+</div>
+
+<div class="pr-grade">
+  <section class="cartao largo" id="c-semanas">
+    <header><h2>Entradas × saídas por semana</h2><p class="sub">Títulos em aberto por semana de vencimento · a linha é o saldo acumulado</p></header>
+    <div class="grafico alto"></div>
+  </section>
+</div>
+{% endblock %}
+
+{% block aguardando %}
+<section class="pr-aguardando">
+  <h3>Como ler</h3>
+  <ul>
+    <li>Entradas = contas a receber em aberto. Saídas = saldo das contas a pagar em aberto. Considera a data de vencimento.</li>
+    <li>Títulos já vencidos não entram nas semanas: aparecem no indicador "Vencidos fora da conta".</li>
+    <li>Não inclui o saldo atual em banco, que não está nas tabelas.</li>
+  </ul>
+</section>
+{% endblock %}
+
+{% block painel_script %}
+<script>
+Painel.iniciar(function (d) {
+  const { fmt, grafico, kpi } = Painel;
+  const soma = (c) => d.semanas.reduce((s, l) => s + (l[c] || 0), 0);
+  kpi("entradas", fmt.moeda(soma("entradas")));
+  kpi("saidas", fmt.moeda(soma("saidas")));
+  kpi("saldo", fmt.moeda(soma("entradas") - soma("saidas")), "entradas − saídas");
+  kpi("vencidos", fmt.moeda(d.vencidos.receber_vencido), `a receber vencido · a pagar vencido: ${fmt.moeda(d.vencidos.pagar_vencido)}`);
+
+  grafico("c-semanas", { linhas: d.semanas, rotulo: "semana", rotuloFormato: "semana", formato: "moeda",
+    series: [
+      { campo: "entradas", nome: "Entradas", cor: "--serie-3" },
+      { campo: "saidas", nome: "Saídas", cor: "--serie-2" },
+      { campo: "saldo_acumulado", nome: "Saldo acumulado", cor: "--texto-2", tipo: "linha" },
+    ],
+    colunas: [{ campo: "semana", titulo: "Semana de", formato: "data" }, { campo: "entradas", titulo: "Entradas", formato: "moeda" },
+              { campo: "saidas", titulo: "Saídas", formato: "moeda" }, { campo: "saldo", titulo: "Saldo da semana", formato: "moeda" },
+              { campo: "saldo_acumulado", titulo: "Saldo acumulado", formato: "moeda" }] });
+});
+</script>
+{% endblock %}

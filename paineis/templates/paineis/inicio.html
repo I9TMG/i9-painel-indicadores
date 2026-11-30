@@ -1,0 +1,43 @@
+{% extends painel_base %}
+{% load static paineis_tags %}
+
+{% block titulo %}Painéis de indicadores{% endblock %}
+
+{% block head_extra %}
+  <link rel="stylesheet" href="{% static_v 'paineis/painel.css' %}">
+{% endblock %}
+
+{% block conteudo %}
+<div class="painel pr-inicio">
+  <header class="pr-cabecalho" style="background-color:#003c58;color:#fff">
+    <div class="pr-cabecalho-in">
+      {% include "paineis/_marca.html" %}
+      <div class="pr-titulo">
+        <nav class="pr-trilha" aria-label="Você está em"><span>i9 TMG</span></nav>
+        <h1>Painéis de Indicadores</h1>
+        <p class="pr-status">Acompanhamento gerencial por setor</p>
+      </div>
+    </div>
+  </header>
+
+  <div class="pr-conteudo">
+    <div class="pr-intro">
+      <h2>Escolha o setor</h2>
+      <p>Os dados são atualizados automaticamente a partir do sistema.</p>
+    </div>
+    <nav class="pr-setores" aria-label="Setores">
+      {% for s in setores %}
+        <a class="pr-setor" href="{{ s.url_inicial }}">
+          <span class="pr-setor-icone" aria-hidden="true">{% include "paineis/icones/"|add:s.codigo|add:".svg" %}</span>
+          <span class="pr-setor-nome">{{ s.nome }}</span>
+          <span class="pr-setor-desc">{{ s.descricao }}</span>
+          <span class="pr-setor-rodape">
+            <span class="pr-setor-abas">{% for c, nome in s.paginas %}{{ nome }}{% if not forloop.last %} · {% endif %}{% endfor %}</span>
+            <span class="pr-setor-acesso">Acessar <span aria-hidden="true">→</span></span>
+          </span>
+        </a>
+      {% endfor %}
+    </nav>
+  </div>
+</div>
+{% endblock %}

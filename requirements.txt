@@ -1,0 +1,5 @@
+# Ambiente local de desenvolvimento do painel.
+# Django 4.2 (LTS): o banco da empresa é PostgreSQL 12, e o Django 5.x exige PostgreSQL 14+.
+# O app painel_rh não exige nada além de Django + driver PostgreSQL.
+Django>=4.2,<4.3
+psycopg2-binary>=2.9

@@ -1,0 +1,82 @@
+{% extends "paineis/base_painel.html" %}
+
+{% block painel %}
+<div class="pr-kpis">
+  {% include "paineis/kpi.html" with nome="ultima" rotulo="Concluído na última sprint encerrada" %}
+  {% include "paineis/kpi.html" with nome="media" rotulo="Média de entregas por sprint" %}
+  {% include "paineis/kpi.html" with nome="passaram" rotulo="Passaram para a sprint seguinte" %}
+  {% include "paineis/kpi.html" with nome="bloqueados" rotulo="Requisitos bloqueados" tom="alerta" %}
+</div>
+
+<div class="pr-grade">
+  <section class="cartao largo" id="c-sprints">
+    <header><h2>Resultado das sprints</h2><p class="sub">Últimas 12 sprints (semanais) · requisitos concluídos, que passaram para a seguinte e em andamento</p></header>
+    <div class="grafico"></div>
+  </section>
+  <section class="cartao" id="c-situacao">
+    <header><h2>Requisitos por situação</h2><p class="sub">Projetos em andamento</p></header>
+    <div class="grafico baixo"></div>
+  </section>
+  <section class="cartao" id="c-origem">
+    <header><h2>De onde vêm os requisitos</h2><p class="sub">Todos os projetos</p></header>
+    <div class="grafico baixo"></div>
+  </section>
+  <section class="cartao largo" id="c-bloqueados">
+    <header><h2>Requisitos bloqueados</h2><p class="sub">Dias desde a última atualização</p></header>
+  </section>
+  <section class="cartao largo" id="c-governanca">
+    <header><h2>Governança de acessos</h2><p class="sub">Alterações de usuários, senhas redefinidas e alterações de papéis por mês · 12 meses</p></header>
+    <div class="grafico baixo"></div>
+  </section>
+</div>
+{% endblock %}
+
+{% block aguardando %}
+<section class="pr-aguardando">
+  <h3>A confirmar com a TI</h3>
+  <ul><li>"Concluído" considera os requisitos que saíram da sprint no encerramento (ou concluídos na sprint ativa). "Passaram" são os que foram para a sprint seguinte sem terminar.</li></ul>
+</section>
+{% endblock %}
+
+{% block painel_script %}
+<script>
+Painel.iniciar(function (d) {
+  const { fmt, grafico, lista, kpi } = Painel;
+  Painel.avisar([d.uso && !d.uso.sprints ? "Nenhuma sprint foi criada ainda no sistema. Esta página passa a ter dados quando a TI começar a planejar as sprints." : ""]);
+  const encerradas = d.sprints.filter((s) => s.status === "ENCERRADA");
+  const ultima = encerradas[encerradas.length - 1];
+  kpi("ultima", ultima ? fmt.pct(ultima.pct_concluido) : "—", ultima ? `${fmt.int(ultima.concluidos)} requisitos · sprint de ${fmt.data(ultima.data_inicio)}` : "nenhuma sprint encerrada");
+  const media = encerradas.length ? encerradas.reduce((s, x) => s + x.concluidos, 0) / encerradas.length : null;
+  kpi("media", fmt.dec1(media), `${fmt.int(encerradas.length)} sprints encerradas`);
+  kpi("passaram", fmt.int(encerradas.reduce((s, x) => s + x.passaram, 0)), "nas sprints encerradas do período");
+  kpi("bloqueados", fmt.int(d.bloqueados.length));
+
+  grafico("c-sprints", { linhas: d.sprints, rotulo: "data_inicio", rotuloFormato: "semana", empilhado: true, vazio: "Nenhuma sprint ainda.",
+    series: [{ campo: "concluidos", nome: "Concluídos", cor: "--serie-3" }, { campo: "passaram", nome: "Passaram para a seguinte", cor: "--serie-2" },
+             { campo: "em_andamento", nome: "Em andamento", cor: "--serie-4" }],
+    colunas: [{ campo: "data_inicio", titulo: "Início", formato: "data" }, { campo: "status", titulo: "Situação", formato: "texto" },
+              { campo: "planejados", titulo: "Planejados", formato: "int" }, { campo: "entraram_durante", titulo: "Entraram durante", formato: "int" },
+              { campo: "vieram_da_anterior", titulo: "Vieram da anterior", formato: "int" }, { campo: "concluidos", titulo: "Concluídos", formato: "int" },
+              { campo: "passaram", titulo: "Passaram", formato: "int" }, { campo: "removidos", titulo: "Removidos", formato: "int" },
+              { campo: "pct_concluido", titulo: "% concluído", formato: "pct" }] });
+
+  grafico("c-situacao", { linhas: d.situacao, rotulo: "status", rotuloTitulo: "Situação", horizontal: true,
+    vazio: "Nenhum requisito em projetos ativos.", series: [{ campo: "requisitos", nome: "Requisitos", cor: "--serie-1" }] });
+
+  d.origem.forEach((o) => { o.outros = o.requisitos - o.concluidos; });
+  grafico("c-origem", { linhas: d.origem, rotulo: "origem", rotuloTitulo: "Origem", horizontal: true, empilhado: true,
+    vazio: "Nenhum requisito.", series: [{ campo: "concluidos", nome: "Concluídos", cor: "--serie-3" }, { campo: "outros", nome: "Não concluídos", cor: "--eixo" }],
+    colunas: [{ campo: "origem", titulo: "Origem", formato: "texto" }, { campo: "requisitos", titulo: "Requisitos", formato: "int" },
+              { campo: "concluidos", titulo: "Concluídos", formato: "int" }] });
+
+  lista("c-bloqueados", [
+    { campo: "projeto", titulo: "Projeto", formato: "texto" }, { campo: "numero", titulo: "Nº", formato: "texto" },
+    { campo: "titulo", titulo: "Requisito", formato: "texto" }, { campo: "dias_parado", titulo: "Dias parado", formato: "int" },
+  ], d.bloqueados);
+
+  grafico("c-governanca", { linhas: d.governanca, rotulo: "mes", rotuloTitulo: "Mês", rotuloFormato: "mes",
+    series: [{ campo: "usuarios", nome: "Alterações de usuários", cor: "--serie-1" }, { campo: "senhas", nome: "Senhas redefinidas", cor: "--serie-4" },
+             { campo: "papeis", nome: "Alterações de papéis", cor: "--serie-5" }] });
+});
+</script>
+{% endblock %}

@@ -1,0 +1,99 @@
+{% extends "paineis/base_painel.html" %}
+
+{% block painel %}
+<div class="pr-erro" data-aviso-dados hidden></div>
+<div class="pr-kpis">
+  {% include "paineis/kpi.html" with nome="pedido" rotulo="Itens aguardando pedido" %}
+  {% include "paineis/kpi.html" with nome="entrega" rotulo="Itens aguardando entrega" %}
+  {% include "paineis/kpi.html" with nome="atrasados" rotulo="Entregas atrasadas" tom="alerta" %}
+  {% include "paineis/kpi.html" with nome="prazo" rotulo="Entregues no prazo" %}
+  {% include "paineis/kpi.html" with nome="tempo" rotulo="Tempo típico de compra" %}
+</div>
+
+<div class="pr-grade">
+  <section class="cartao" id="c-mensal">
+    <header><h2>Itens solicitados por mês</h2><p class="sub">Por mês da solicitação (SC) · quantos já viraram pedido · 12 meses</p></header>
+    <div class="grafico"></div>
+  </section>
+  <section class="cartao" id="c-pontualidade">
+    <header><h2>Entregas no prazo × atrasadas</h2><p class="sub">Por mês da entrega · 12 meses</p></header>
+    <div class="grafico"></div>
+  </section>
+  <section class="cartao" id="c-fornecedores">
+    <header><h2>Fornecedores com entregas pendentes</h2><p class="sub">Até 15 · % no prazo na tabela</p></header>
+    <div class="grafico alto"></div>
+  </section>
+  <section class="cartao" id="c-projetos">
+    <header><h2>Pendências por projeto</h2><p class="sub">Até 15</p></header>
+    <div class="grafico alto"></div>
+  </section>
+  <section class="cartao largo" id="c-tipos">
+    <header><h2>Pendências por tipo de produto</h2></header>
+    <div class="grafico baixo"></div>
+  </section>
+  <section class="cartao largo" id="c-atrasados">
+    <header><h2>Itens com entrega atrasada</h2><p class="sub">Os 50 mais atrasados · para cobrança dos fornecedores</p></header>
+  </section>
+</div>
+{% endblock %}
+
+{% block aguardando %}
+<section class="pr-aguardando">
+  <h3>Atualidade dos dados</h3>
+  <ul data-atualidade></ul>
+</section>
+{% endblock %}
+
+{% block painel_script %}
+<script>
+Painel.iniciar(function (d) {
+  const { fmt, grafico, lista, kpi } = Painel;
+  const r = d.resumo;
+  kpi("pedido", fmt.int(r.aguardando_pedido));
+  kpi("entrega", fmt.int(r.aguardando_entrega));
+  kpi("atrasados", fmt.int(r.atrasados), "previsão de entrega vencida");
+  kpi("prazo", fmt.pct(r.pct_no_prazo_12m), "entregas dos últimos 12 meses");
+  kpi("tempo", r.dias_sc_pedido === null ? "—" : `${fmt.int(r.dias_sc_pedido)} + ${fmt.int(r.dias_pedido_entrega)} dias`,
+      "mediana: solicitação → pedido + pedido → entrega");
+
+  const pend = [{ campo: "atrasados", nome: "Atrasados", cor: "--serie-2" },
+                { campo: "aguardando_entrega_no_prazo", nome: "Aguardando entrega", cor: "--serie-1" },
+                { campo: "aguardando_pedido", nome: "Aguardando pedido", cor: "--serie-4" }];
+
+  grafico("c-mensal", { linhas: d.mensal, rotulo: "mes", rotuloTitulo: "Mês", rotuloFormato: "mes",
+    series: [{ campo: "solicitados", nome: "Solicitados", cor: "--serie-4" }, { campo: "pedidos", nome: "Já pedidos", cor: "--serie-1" }],
+    colunas: [{ campo: "mes", titulo: "Mês", formato: "mes" }, { campo: "solicitados", titulo: "Solicitados", formato: "int" },
+              { campo: "pedidos", titulo: "Já pedidos", formato: "int" }, { campo: "dias_ate_pedido", titulo: "Dias médios até o pedido", formato: "dec1" }] });
+
+  grafico("c-pontualidade", { linhas: d.pontualidade, rotulo: "mes", rotuloTitulo: "Mês", rotuloFormato: "mes", empilhado: true,
+    series: [{ campo: "no_prazo", nome: "No prazo", cor: "--serie-3" }, { campo: "atrasadas", nome: "Atrasadas", cor: "--serie-2" },
+             { campo: "sem_previsao", nome: "Sem previsão", cor: "--eixo" }] });
+
+  d.fornecedores.forEach((f) => { f.no_prazo_pendente = f.aguardando_entrega - f.atrasados; });
+  grafico("c-fornecedores", { linhas: d.fornecedores.filter((f) => f.aguardando_entrega > 0), rotulo: "fornecedor",
+    horizontal: true, empilhado: true, vazio: "Nenhuma entrega pendente.",
+    series: [{ campo: "atrasados", nome: "Atrasados", cor: "--serie-2" }, { campo: "no_prazo_pendente", nome: "Aguardando no prazo", cor: "--serie-1" }],
+    colunas: [{ campo: "fornecedor", titulo: "Fornecedor", formato: "texto" }, { campo: "aguardando_entrega", titulo: "Aguardando entrega", formato: "int" },
+              { campo: "atrasados", titulo: "Atrasados", formato: "int" }, { campo: "entregas_12m", titulo: "Entregas em 12 meses", formato: "int" },
+              { campo: "pct_no_prazo", titulo: "% no prazo", formato: "pct" }] });
+
+  grafico("c-projetos", { linhas: d.por_projeto, rotulo: "nome", rotuloTitulo: "Projeto", horizontal: true, empilhado: true,
+    vazio: "Nenhuma pendência.", series: pend });
+  grafico("c-tipos", { linhas: d.por_tipo, rotulo: "nome", rotuloTitulo: "Tipo de produto", horizontal: true, empilhado: true,
+    vazio: "Nenhuma pendência.", series: pend });
+
+  lista("c-atrasados", [
+    { campo: "num_sc", titulo: "SC", formato: "texto" }, { campo: "item_sc", titulo: "Item", formato: "texto" },
+    { campo: "descricao", titulo: "Descrição", formato: "texto" }, { campo: "fornecedor", titulo: "Fornecedor", formato: "texto" },
+    { campo: "projeto", titulo: "Projeto", formato: "texto" }, { campo: "previsao_entrega", titulo: "Previsão", formato: "data" },
+    { campo: "dias_atraso", titulo: "Dias de atraso", formato: "int" }, { campo: "qtd_pedida", titulo: "Pedido", formato: "dec2" },
+    { campo: "qtd_recebida", titulo: "Recebido", formato: "dec2" },
+  ], d.atrasados);
+
+  PainelCompras.atualidade(d.atualidade);
+  PainelCompras.avisoDados(r.dados_ate, "As solicitações e pedidos de compra",
+    "Itens recebidos depois disso podem aparecer como pendentes ou atrasados.");
+});
+</script>
+{% include "painel_compras/_atualidade.html" %}
+{% endblock %}

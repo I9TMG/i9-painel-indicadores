@@ -1,0 +1,126 @@
+{% extends "paineis/base_painel.html" %}
+
+{% block filtros %}
+<label class="pr-filtro">Ciclo
+  <select class="pr-select" data-ciclo><option>…</option></select>
+</label>
+{% endblock %}
+
+{% block painel %}
+<div class="pr-kpis">
+  <div class="kpi" data-kpi="avaliacoes"><span class="kpi-rotulo">Avaliações no ciclo</span><span class="kpi-valor">—</span><span class="kpi-nota"></span></div>
+  <div class="kpi" data-kpi="concluidas"><span class="kpi-rotulo">Concluídas (com ciência)</span><span class="kpi-valor">—</span><span class="kpi-nota"></span></div>
+  <div class="kpi" data-kpi="cobertura"><span class="kpi-rotulo">Cobertura</span><span class="kpi-valor">—</span><span class="kpi-nota"></span></div>
+  <div class="kpi" data-kpi="nota"><span class="kpi-rotulo">Nota média geral</span><span class="kpi-valor">—</span><span class="kpi-nota"></span></div>
+</div>
+
+<div class="pr-grade">
+  <section class="cartao largo" id="c-status">
+    <header><h2>Andamento do ciclo</h2><p class="sub">Avaliações por etapa (exclui canceladas e substituídas)</p></header>
+    <div class="grafico baixo"></div>
+  </section>
+  <section class="cartao" id="c-competencias">
+    <header><h2>Nota média por competência</h2><p class="sub">Escala de 1 a 10</p></header>
+    <div class="grafico"></div>
+  </section>
+  <section class="cartao" id="c-setores">
+    <header><h2>Nota média por setor</h2><p class="sub" data-setores-sub>Escala de 1 a 10</p></header>
+    <div class="grafico"></div>
+  </section>
+  <section class="cartao" id="c-distribuicao">
+    <header><h2>Distribuição das notas</h2><p class="sub">Média de cada avaliação, por faixa</p></header>
+    <div class="grafico baixo"></div>
+  </section>
+  <section class="cartao" id="c-experiencia">
+    <header><h2>Avaliações de experiência</h2><p class="sub">Admitidos nos últimos 12 meses</p></header>
+    <div class="grafico baixo"></div>
+  </section>
+  <section class="cartao largo" id="c-pendencias">
+    <header><h2>Pendências por avaliador</h2><p class="sub">Avaliações em rascunho ou aguardando ciência · todos os ciclos · ● pendência há mais de 30 dias</p></header>
+  </section>
+</div>
+{% endblock %}
+
+{% block painel_script %}
+<script>
+(function () {
+  const seletor = document.querySelector("[data-ciclo]");
+  seletor.addEventListener("change", () => Painel.filtrar("ciclo", seletor.value));
+
+  Painel.iniciar(function (d) {
+    const { fmt, barras, semDados, tabela, kpi, ORDINAL } = Painel;
+
+    seletor.innerHTML = d.ciclos.map((c) =>
+      `<option value="${c.codigo}"${d.ciclo && c.codigo === d.ciclo.codigo ? " selected" : ""}>${c.ano} · ciclo ${c.ciclo}</option>`
+    ).join("") || "<option>Nenhum ciclo</option>";
+    if (!d.ciclo) {
+      ["c-status", "c-competencias", "c-setores", "c-distribuicao", "c-experiencia"].forEach((id) => semDados(id, "Nenhuma avaliação de desempenho registrada."));
+      return;
+    }
+
+    const r = d.resumo;
+    kpi("avaliacoes", fmt.int(r.avaliacoes));
+    kpi("concluidas", fmt.pct(r.pct_concluido), `${fmt.int(r.concluidas)} de ${fmt.int(r.avaliacoes)}`);
+    kpi("cobertura", fmt.pct(r.cobertura_pct),
+        r.cobertura_pct == null ? "disponível só para o ciclo mais recente" : `dos ${fmt.int(r.elegiveis)} elegíveis ativos hoje`);
+    kpi("nota", fmt.dec2(r.nota_media), "escala de 1 a 10");
+
+    // Etapas formam uma progressão → rampa ordinal de um só tom
+    barras("c-status", {
+      horizontal: true, empilhado: true, rotulos: ["Avaliações"],
+      series: d.status.map((s, i) => ({ nome: s.status, dados: [s.avaliacoes], cor: ORDINAL[i] })),
+    });
+    tabela("c-status", [{ campo: "status", titulo: "Etapa", formato: "texto" }, { campo: "avaliacoes", titulo: "Avaliações", formato: "int" }], d.status);
+
+    if (!d.competencias.length) semDados("c-competencias");
+    else barras("c-competencias", { horizontal: true, formato: "dec2", max: 10,
+      rotulos: d.competencias.map((c) => c.competencia), series: [{ nome: "Nota média", dados: d.competencias.map((c) => c.nota_media) }] });
+    tabela("c-competencias", [
+      { campo: "competencia", titulo: "Competência", formato: "texto" }, { campo: "nota_media", titulo: "Nota média", formato: "dec2" },
+      { campo: "notas", titulo: "Notas", formato: "int" },
+    ], d.competencias);
+
+    document.querySelector("[data-setores-sub]").textContent = "Escala de 1 a 10" +
+      (d.setores_ocultos ? ` · ${d.setores_ocultos} setor(es) com menos de 3 avaliações ocultado(s)` : "");
+    if (!d.setores.length) semDados("c-setores");
+    else barras("c-setores", { horizontal: true, formato: "dec2", max: 10,
+      rotulos: d.setores.map((s) => s.setor), series: [{ nome: "Nota média", dados: d.setores.map((s) => s.nota_media) }] });
+    tabela("c-setores", [
+      { campo: "setor", titulo: "Setor", formato: "texto" }, { campo: "nota_media", titulo: "Nota média", formato: "dec2" },
+      { campo: "avaliacoes", titulo: "Avaliações", formato: "int" },
+    ], d.setores);
+
+    const faixas = [
+      { faixa: "Abaixo de 5", avaliacoes: r.abaixo_5 }, { faixa: "5 a 7", avaliacoes: r.de_5_a_7 },
+      { faixa: "7 a 9", avaliacoes: r.de_7_a_9 }, { faixa: "9 ou mais", avaliacoes: r.acima_9 },
+    ];
+    if (!faixas.some((f) => f.avaliacoes)) semDados("c-distribuicao");
+    else barras("c-distribuicao", { rotulos: faixas.map((f) => f.faixa), series: [{ nome: "Avaliações", dados: faixas.map((f) => f.avaliacoes) }] });
+    tabela("c-distribuicao", [{ campo: "faixa", titulo: "Faixa", formato: "texto" }, { campo: "avaliacoes", titulo: "Avaliações", formato: "int" }], faixas);
+
+    if (!d.experiencia.length) semDados("c-experiencia", "Nenhuma avaliação de experiência nos últimos 12 meses.");
+    else barras("c-experiencia", { rotulos: d.experiencia.map((e) => e.periodo), series: [
+      { nome: "Avaliações", dados: d.experiencia.map((e) => e.avaliacoes) },
+      { nome: "Desligados até 100 dias", dados: d.experiencia.map((e) => e.desligados_ate_100_dias) },
+    ] });
+    tabela("c-experiencia", [
+      { campo: "periodo", titulo: "Período", formato: "texto" }, { campo: "avaliacoes", titulo: "Avaliações", formato: "int" },
+      { campo: "nota_media", titulo: "Nota média", formato: "dec2" }, { campo: "desligados_ate_100_dias", titulo: "Desligados até 100 dias", formato: "int" },
+    ], d.experiencia);
+
+    const cartao = document.getElementById("c-pendencias");
+    let det = cartao.querySelector("details");
+    if (!det) {
+      det = document.createElement("div");
+      det.innerHTML = '<div class="tabela-rolagem"></div>';
+      cartao.appendChild(det);
+    }
+    tabela(det, [
+      { campo: "avaliador", titulo: "Avaliador", formato: "texto" }, { campo: "em_rascunho", titulo: "Em rascunho", formato: "int" },
+      { campo: "aguardando_ciencia", titulo: "Aguardando ciência", formato: "int" },
+      { campo: "dias_pendencia_mais_antiga", titulo: "Dias da mais antiga", formato: "int" },
+    ], d.pendencias, { destacar: (l) => l.dias_pendencia_mais_antiga > 30 });
+  });
+})();
+</script>
+{% endblock %}

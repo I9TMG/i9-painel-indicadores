@@ -1,0 +1,55 @@
+{% extends "paineis/base_painel.html" %}
+
+{% block painel %}
+<div class="pr-kpis">
+  {% include "paineis/kpi.html" with nome="produzido" rotulo="Produzido" %}
+  {% include "paineis/kpi.html" with nome="produtos" rotulo="Produtos finais" %}
+  {% include "paineis/kpi.html" with nome="falta" rotulo="Itens com falta" %}
+  {% include "paineis/kpi.html" with nome="semop" rotulo="Com falta e sem ordem de produção" tom="alerta" %}
+</div>
+
+<div class="pr-grade">
+  <section class="cartao" id="c-produtos">
+    <header><h2>Andamento por produto final</h2><p class="sub">% produzido = (necessário − falta) ÷ necessário · do menos ao mais adiantado</p></header>
+    <div class="grafico alto"></div>
+  </section>
+  <section class="cartao" id="c-historico">
+    <header><h2>Evolução do % produzido</h2><p class="sub">A cada importação da estrutura de produto</p></header>
+    <div class="grafico alto"></div>
+  </section>
+  <section class="cartao largo" id="c-semop">
+    <header><h2>Itens com falta e sem ordem de produção</h2><p class="sub">Os 50 com maior quantidade faltando</p></header>
+  </section>
+</div>
+{% endblock %}
+
+{% block painel_script %}
+<script>
+Painel.iniciar(function (d) {
+  const { fmt, grafico, lista, kpi } = Painel;
+  const r = d.resumo;
+  Painel.avisar([Painel.seAntigo(r.importado_em, "Os dados da estrutura de produto")]);
+  kpi("produzido", fmt.pct(r.pct_produzido), r.importado_em ? `importação de ${fmt.data(r.importado_em.slice(0, 10))}` : "sem importação");
+  kpi("produtos", fmt.int(r.produtos_finais), `${fmt.int(r.itens)} itens na estrutura`);
+  kpi("falta", fmt.int(r.itens_com_falta));
+  kpi("semop", fmt.int(r.sem_op), "precisam de ordem de produção");
+
+  grafico("c-produtos", { linhas: d.produtos, rotulo: "produto", formato: "pct", max: 100, horizontal: true,
+    vazio: "Nenhuma estrutura importada.", series: [{ campo: "pct_produzido", nome: "% produzido", cor: "--serie-3" }],
+    colunas: [{ campo: "codigo_vo", titulo: "Código", formato: "texto" }, { campo: "produto", titulo: "Produto final", formato: "texto" },
+              { campo: "itens", titulo: "Itens", formato: "int" }, { campo: "pct_produzido", titulo: "% produzido", formato: "pct" },
+              { campo: "itens_com_falta", titulo: "Com falta", formato: "int" }, { campo: "sem_op", titulo: "Sem OP", formato: "int" }] });
+
+  grafico("c-historico", { linhas: d.historico, rotulo: "importacao", rotuloFormato: "data", formato: "pct", linhaSimples: true,
+    vazio: "Nenhuma estrutura importada.", series: [{ campo: "pct_produzido", nome: "% produzido", cor: "--serie-3" }],
+    colunas: [{ campo: "importacao", titulo: "Importação", formato: "data" }, { campo: "itens", titulo: "Itens", formato: "int" },
+              { campo: "pct_produzido", titulo: "% produzido", formato: "pct" }] });
+
+  lista("c-semop", [
+    { campo: "produto", titulo: "Produto final", formato: "texto" }, { campo: "conjunto", titulo: "Conjunto", formato: "texto" },
+    { campo: "codigo", titulo: "Código", formato: "texto" }, { campo: "item", titulo: "Item", formato: "texto" },
+    { campo: "necessario", titulo: "Necessário", formato: "dec2" }, { campo: "falta", titulo: "Falta", formato: "dec2" },
+  ], d.sem_op);
+});
+</script>
+{% endblock %}

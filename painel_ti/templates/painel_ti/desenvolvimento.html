@@ -1,0 +1,65 @@
+{% extends "paineis/base_painel.html" %}
+
+{% block painel %}
+<div class="pr-kpis">
+  {% include "paineis/kpi.html" with nome="pendentes" rotulo="Solicitações aguardando decisão" %}
+  {% include "paineis/kpi.html" with nome="ativos" rotulo="Projetos em andamento" %}
+  {% include "paineis/kpi.html" with nome="entrega" rotulo="Tempo típico de entrega" %}
+  {% include "paineis/kpi.html" with nome="homologacao" rotulo="Aprovados na 1ª homologação" %}
+  {% include "paineis/kpi.html" with nome="usuario" rotulo="Esperando a área usuária" tom="alerta" %}
+</div>
+
+<div class="pr-grade">
+  <section class="cartao" id="c-etapas">
+    <header><h2>Projetos por etapa</h2><p class="sub">Idade média dos projetos em andamento na tabela</p></header>
+    <div class="grafico"></div>
+  </section>
+  <section class="cartao" id="c-demanda">
+    <header><h2>Solicitações por setor</h2><p class="sub">Setor de quem pediu · últimos 12 meses</p></header>
+    <div class="grafico"></div>
+  </section>
+  <section class="cartao largo" id="c-projetos">
+    <header><h2>Andamento dos projetos</h2><p class="sub">% de requisitos concluídos (sem cancelados) · ● tem requisito bloqueado ou está esperando a área usuária</p></header>
+    <div class="grafico"></div>
+  </section>
+</div>
+{% endblock %}
+
+{% block painel_script %}
+<script>
+Painel.iniciar(function (d) {
+  const { fmt, grafico, kpi } = Painel;
+  const u = d.uso || {};
+  Painel.avisar([u.requisitos ? "" : `O módulo de desenvolvimento começou a ser usado ${u.desde ? "em " + fmt.data(u.desde.slice(0, 10)) : "agora"}: `
+    + `${fmt.int(u.solicitacoes)} solicitação(ões) e ${fmt.int(u.projetos)} projeto(s) até hoje, ainda sem requisitos. Os indicadores ganham sentido conforme o uso.`]);
+  const f = d.funil;
+  kpi("pendentes", fmt.int(f.sol_pendentes), f.pendente_mais_antiga === null ? "" : `a mais antiga há ${fmt.dias(f.pendente_mais_antiga)} · decisão típica em ${fmt.dec1(f.dias_decisao)} dias`);
+  kpi("ativos", fmt.int(f.projetos_ativos), `${fmt.int(f.projetos_finalizados)} finalizados`);
+  kpi("entrega", f.dias_entrega === null ? "—" : fmt.dias(f.dias_entrega), "mediana do kickoff à finalização");
+  const h = d.homologacao;
+  kpi("homologacao", fmt.pct(h.pct_1a), h.aprovados ? `${fmt.int(h.aprovados_1a)} de ${fmt.int(h.aprovados)} · média de ${fmt.dec1(h.rodadas_media)} rodadas` : "nenhuma homologação aprovada");
+  const p = d.pendencias;
+  kpi("usuario", fmt.int(p.abertas), p.abertas ? `a mais antiga há ${fmt.dias(p.mais_antiga)} · resposta típica em ${fmt.dec1(p.dias_mediana)} dias` : "");
+
+  grafico("c-etapas", { linhas: d.etapas, rotulo: "etapa", rotuloTitulo: "Etapa", horizontal: true,
+    series: [{ campo: "projetos", nome: "Projetos", cor: "--serie-1" }],
+    colunas: [{ campo: "etapa", titulo: "Etapa", formato: "texto" }, { campo: "projetos", titulo: "Projetos", formato: "int" },
+              { campo: "idade_media", titulo: "Idade média (dias)", formato: "int" }] });
+
+  grafico("c-demanda", { linhas: d.demanda, rotulo: "setor", rotuloTitulo: "Setor", horizontal: true, empilhado: true,
+    vazio: "Nenhuma solicitação nos últimos 12 meses.",
+    series: [{ campo: "aprovadas", nome: "Aprovadas", cor: "--serie-1" }, { campo: "pendentes", nome: "Aguardando", cor: "--serie-4" },
+             { campo: "recusadas", nome: "Recusadas", cor: "--eixo" }] });
+
+  grafico("c-projetos", { linhas: d.projetos, rotulo: "titulo", formato: "pct", max: 100, horizontal: true,
+    vazio: "Nenhum projeto em andamento.", series: [{ campo: "pct_concluido", nome: "% concluído", cor: "--serie-3" }],
+    colunas: [{ campo: "titulo", titulo: "Projeto", formato: "texto" }, { campo: "status", titulo: "Etapa", formato: "texto" },
+              { campo: "setor", titulo: "Setor", formato: "texto" }, { campo: "requisitos", titulo: "Requisitos", formato: "int" },
+              { campo: "concluidos", titulo: "Concluídos", formato: "int" }, { campo: "bloqueados", titulo: "Bloqueados", formato: "int" },
+              { campo: "alteracoes_escopo", titulo: "Alterações de escopo", formato: "int" }, { campo: "rodadas", titulo: "Rodadas de homologação", formato: "int" },
+              { campo: "dias_esperando_usuario", titulo: "Dias esperando usuário", formato: "int" }, { campo: "idade", titulo: "Idade (dias)", formato: "int" }],
+    destacar: (l) => l.bloqueados > 0 || l.dias_esperando_usuario !== null });
+  document.querySelector("#c-projetos details")?.setAttribute("open", "");
+});
+</script>
+{% endblock %}

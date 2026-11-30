@@ -1,0 +1,155 @@
+{% extends "paineis/base_painel.html" %}
+
+{% block painel %}
+<div class="pr-kpis">
+  <div class="kpi" data-kpi="headcount"><span class="kpi-rotulo">Colaboradores ativos</span><span class="kpi-valor">—</span><span class="kpi-nota"></span></div>
+  <div class="kpi" data-kpi="admissoes"><span class="kpi-rotulo">Admissões (12 meses)</span><span class="kpi-valor">—</span><span class="kpi-nota"></span></div>
+  <div class="kpi" data-kpi="desligamentos"><span class="kpi-rotulo">Desligamentos (12 meses)</span><span class="kpi-valor">—</span><span class="kpi-nota"></span></div>
+  <div class="kpi" data-kpi="turnover"><span class="kpi-rotulo">Turnover médio mensal</span><span class="kpi-valor">—</span><span class="kpi-nota"></span></div>
+  <div class="kpi" data-kpi="tempo_casa"><span class="kpi-rotulo">Tempo médio de casa</span><span class="kpi-valor">—</span><span class="kpi-nota"></span></div>
+</div>
+
+<div class="pr-grade">
+  <section class="cartao" id="c-headcount">
+    <header><h2>Evolução do quadro</h2><p class="sub">Colaboradores ativos no fim de cada mês · 24 meses</p></header>
+    <div class="grafico"></div>
+  </section>
+  <section class="cartao" id="c-movimentacao">
+    <header><h2>Admissões e desligamentos</h2><p class="sub">Por mês · 24 meses</p></header>
+    <div class="grafico"></div>
+  </section>
+  <section class="cartao" id="c-turnover">
+    <header><h2>Turnover mensal</h2><p class="sub">((admissões + desligamentos) ÷ 2) ÷ quadro médio do mês</p></header>
+    <div class="grafico baixo"></div>
+  </section>
+  <section class="cartao" id="c-setor">
+    <header><h2>Colaboradores por setor</h2><p class="sub">Lotação atual</p></header>
+    <div class="grafico"></div>
+  </section>
+  <section class="cartao" id="c-faixa-etaria">
+    <header><h2>Faixa etária</h2><p class="sub">Colaboradores ativos</p></header>
+    <div class="grafico baixo"></div>
+  </section>
+  <section class="cartao" id="c-tempo-casa">
+    <header><h2>Tempo de casa</h2><p class="sub">Colaboradores ativos</p></header>
+    <div class="grafico baixo"></div>
+  </section>
+  <section class="cartao" id="c-unidade">
+    <header><h2>Colaboradores por unidade</h2><p class="sub">Lotação atual</p></header>
+    <div class="grafico baixo"></div>
+  </section>
+  <section class="cartao" id="c-gestores">
+    <header><h2>Tamanho das equipes</h2><p class="sub" data-fonte-gestores>Liderados diretos por gestor</p></header>
+    <div class="grafico"></div>
+  </section>
+  <section class="cartao" id="c-deslig-mes">
+    <header><h2>Desligamentos por tempo de casa</h2><p class="sub">Por mês · saídas com menos de 90 dias indicam problema na contratação ou na integração</p></header>
+    <div class="grafico"></div>
+  </section>
+  <section class="cartao" id="c-deslig-setor">
+    <header><h2>Desligamentos por setor</h2><p class="sub">Últimos 12 meses · setor da última lotação</p></header>
+    <div class="grafico"></div>
+  </section>
+  <section class="cartao" id="c-pesquisa">
+    <header><h2>Pesquisa demissional — notas médias</h2><p class="sub" data-pesquisa-sub>Últimos 12 meses</p></header>
+    <div class="grafico baixo"></div>
+  </section>
+  <section class="cartao" id="c-motivos">
+    <header><h2>Motivos de saída</h2><p class="sub">Pesquisa demissional · últimos 12 meses</p></header>
+    <div class="grafico baixo"></div>
+  </section>
+</div>
+{% endblock %}
+
+{% block aguardando %}
+<section class="pr-aguardando">
+  <h3>Indicadores que aparecem quando o RH passar a registrar no sistema</h3>
+  <ul>
+    <li>Folha salarial por setor e cargo: hoje só 22 colaboradores têm salário cadastrado.</li>
+    <li>Composição por categoria, tipo de empregado e jornada: campos vazios nos vínculos.</li>
+    <li>Andamento das solicitações de desligamento: o fluxo de desligamento ainda não é usado no sistema.</li>
+  </ul>
+</section>
+{% endblock %}
+
+{% block painel_script %}
+<script>
+Painel.iniciar(function (d) {
+  const { fmt, barras, linha, semDados, tabela, kpi } = Painel;
+  const r = d.resumo;
+
+  kpi("headcount", fmt.int(r.headcount));
+  kpi("admissoes", fmt.int(r.admissoes_12m));
+  kpi("desligamentos", fmt.int(r.desligamentos_12m),
+      r.desligamentos_12m ? `${fmt.int(r.desligamentos_precoces_12m)} com menos de 90 dias de casa` : "");
+  kpi("turnover", fmt.pct(r.turnover_medio_mensal_12m), "média dos últimos 12 meses");
+  kpi("tempo_casa", r.tempo_casa_medio_anos == null ? "—" : `${fmt.dec1(r.tempo_casa_medio_anos)} anos`);
+
+  const meses = d.evolucao.map((m) => fmt.mes(m.mes));
+  linha("c-headcount", { rotulos: meses, series: [{ nome: "Colaboradores", dados: d.evolucao.map((m) => m.headcount) }] });
+  tabela("c-headcount", [
+    { campo: "mes", titulo: "Mês", formato: "mes" }, { campo: "headcount", titulo: "Colaboradores", formato: "int" },
+  ], d.evolucao);
+
+  barras("c-movimentacao", { rotulos: meses, series: [
+    { nome: "Admissões", dados: d.evolucao.map((m) => m.admissoes) },
+    { nome: "Desligamentos", dados: d.evolucao.map((m) => m.desligamentos) },
+  ] });
+  tabela("c-movimentacao", [
+    { campo: "mes", titulo: "Mês", formato: "mes" }, { campo: "admissoes", titulo: "Admissões", formato: "int" },
+    { campo: "desligamentos", titulo: "Desligamentos", formato: "int" },
+  ], d.evolucao);
+
+  linha("c-turnover", { rotulos: meses, formato: "pct", series: [{ nome: "Turnover", dados: d.evolucao.map((m) => m.turnover_pct) }] });
+  tabela("c-turnover", [
+    { campo: "mes", titulo: "Mês", formato: "mes" }, { campo: "turnover_pct", titulo: "Turnover", formato: "pct" },
+  ], d.evolucao);
+
+  function barrasSimples(id, lista, campoRotulo, campoValor, nome, horizontal = true) {
+    if (!lista.length) return semDados(id);
+    barras(id, { horizontal, rotulos: lista.map((x) => x[campoRotulo]), series: [{ nome, dados: lista.map((x) => x[campoValor]) }] });
+    tabela(id, [{ campo: campoRotulo, titulo: "", formato: "texto" }, { campo: campoValor, titulo: nome, formato: "int" }], lista);
+  }
+  barrasSimples("c-setor", d.por_setor, "setor", "pessoas", "Colaboradores");
+  barrasSimples("c-unidade", d.por_unidade, "unidade", "pessoas", "Colaboradores");
+  barrasSimples("c-faixa-etaria", d.faixa_etaria, "faixa", "pessoas", "Colaboradores", false);
+  barrasSimples("c-tempo-casa", d.tempo_casa, "faixa", "pessoas", "Colaboradores", false);
+  barrasSimples("c-gestores", d.gestores.slice(0, 15), "gestor", "subordinados", "Liderados");
+  document.querySelector("[data-fonte-gestores]").textContent =
+    `Liderados diretos por gestor · fonte: ${d.fonte_gestores}` + (d.gestores.length > 15 ? " · 15 maiores (todos na tabela)" : "");
+  if (d.gestores.length > 15) tabela("c-gestores", [
+    { campo: "gestor", titulo: "Gestor", formato: "texto" }, { campo: "subordinados", titulo: "Liderados", formato: "int" },
+  ], d.gestores);
+
+  const totalDeslig = d.desligamentos_mes.reduce((s, m) => s + m.ate_90_dias + m.acima_90_dias, 0);
+  if (!totalDeslig) semDados("c-deslig-mes", "Nenhum desligamento nos últimos 12 meses.");
+  else barras("c-deslig-mes", { empilhado: true, rotulos: d.desligamentos_mes.map((m) => fmt.mes(m.mes)), series: [
+    { nome: "Até 90 dias de casa", dados: d.desligamentos_mes.map((m) => m.ate_90_dias), cor: "--serie-2" },
+    { nome: "90 dias ou mais", dados: d.desligamentos_mes.map((m) => m.acima_90_dias), cor: "--serie-1" },
+  ] });
+  tabela("c-deslig-mes", [
+    { campo: "mes", titulo: "Mês", formato: "mes" }, { campo: "ate_90_dias", titulo: "Até 90 dias", formato: "int" },
+    { campo: "acima_90_dias", titulo: "90 dias ou mais", formato: "int" },
+  ], d.desligamentos_mes);
+
+  barrasSimples("c-deslig-setor", d.desligamentos_setor, "setor", "desligamentos", "Desligamentos");
+
+  const p = d.pesquisa;
+  const notas = [
+    ["Liderança", p.lideranca], ["Oportunidade", p.oportunidade], ["Reconhecimento", p.reconhecimento],
+    ["Clima", p.clima], ["Recomendação", p.recomendacao],
+  ].map(([item, nota]) => ({ item, nota }));
+  document.querySelector("[data-pesquisa-sub]").textContent =
+    `Últimos 12 meses · ${fmt.int(p.respondidas)} de ${fmt.int(p.geradas)} respondidas` +
+    (p.geradas ? ` (${fmt.pct(100 * p.respondidas / p.geradas)})` : "");
+  if (p.oculta_por_privacidade) {
+    semDados("c-pesquisa", "Menos de 3 respostas no período: notas ocultas para preservar o anonimato.");
+    semDados("c-motivos", "Menos de 3 respostas no período.");
+  } else {
+    barras("c-pesquisa", { horizontal: true, formato: "dec2", rotulos: notas.map((n) => n.item), series: [{ nome: "Nota média", dados: notas.map((n) => n.nota) }] });
+    tabela("c-pesquisa", [{ campo: "item", titulo: "Item", formato: "texto" }, { campo: "nota", titulo: "Nota média", formato: "dec2" }], notas);
+    barrasSimples("c-motivos", d.motivos_saida, "motivo", "respostas", "Respostas");
+  }
+});
+</script>
+{% endblock %}
