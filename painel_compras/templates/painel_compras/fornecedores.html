@@ -1,0 +1,64 @@
+{% extends "paineis/base_painel.html" %}
+
+{% block painel %}
+<div class="pr-kpis">
+  {% include "paineis/kpi.html" with nome="avaliacoes" rotulo="Avaliações em 12 meses" %}
+  {% include "paineis/kpi.html" with nome="fornecedores" rotulo="Fornecedores avaliados" %}
+  {% include "paineis/kpi.html" with nome="nota" rotulo="Nota média" %}
+</div>
+
+<div class="pr-grade">
+  <section class="cartao" id="c-perguntas">
+    <header><h2>Nota média por critério</h2><p class="sub">Últimos 12 meses</p></header>
+    <div class="grafico"></div>
+  </section>
+  <section class="cartao" id="c-mensal">
+    <header><h2>Avaliações por mês</h2><p class="sub">Nota média na tabela · 12 meses</p></header>
+    <div class="grafico"></div>
+  </section>
+  <section class="cartao" id="c-tipos">
+    <header><h2>Nota média por tipo de produto</h2><p class="sub">Últimos 12 meses</p></header>
+    <div class="grafico baixo"></div>
+  </section>
+  <section class="cartao largo" id="c-ranking">
+    <header><h2>Fornecedores avaliados</h2><p class="sub">Da menor para a maior nota média · últimos 12 meses · ● nota média abaixo de 60% da escala</p></header>
+  </section>
+</div>
+{% endblock %}
+
+{% block painel_script %}
+<script>
+Painel.iniciar(function (d) {
+  const { fmt, grafico, lista, kpi } = Painel;
+  const r = d.resumo;
+  const escala = r.escala_max ? `escala de ${fmt.int(r.escala_min)} a ${fmt.int(r.escala_max)}` : "";
+  kpi("avaliacoes", fmt.int(r.avaliacoes));
+  kpi("fornecedores", fmt.int(r.fornecedores));
+  kpi("nota", fmt.dec2(r.nota_media), escala);
+
+  grafico("c-perguntas", { linhas: d.perguntas, rotulo: "pergunta", rotuloTitulo: "Critério", formato: "dec2", horizontal: true,
+    max: r.escala_max || undefined, vazio: "Nenhuma avaliação nos últimos 12 meses.",
+    series: [{ campo: "nota_media", nome: "Nota média", cor: "--serie-1" }],
+    colunas: [{ campo: "pergunta", titulo: "Critério", formato: "texto" }, { campo: "respostas", titulo: "Respostas", formato: "int" },
+              { campo: "nota_media", titulo: "Nota média", formato: "dec2" }] });
+
+  grafico("c-mensal", { linhas: d.mensal, rotulo: "mes", rotuloFormato: "mes",
+    series: [{ campo: "avaliacoes", nome: "Avaliações", cor: "--serie-1" }],
+    colunas: [{ campo: "mes", titulo: "Mês", formato: "mes" }, { campo: "avaliacoes", titulo: "Avaliações", formato: "int" },
+              { campo: "nota_media", titulo: "Nota média", formato: "dec2" }] });
+
+  grafico("c-tipos", { linhas: d.tipos, rotulo: "tipo", rotuloTitulo: "Tipo de produto", formato: "dec2", horizontal: true,
+    max: r.escala_max || undefined, vazio: "Nenhuma avaliação nos últimos 12 meses.",
+    series: [{ campo: "nota_media", nome: "Nota média", cor: "--serie-3" }],
+    colunas: [{ campo: "tipo", titulo: "Tipo", formato: "texto" }, { campo: "avaliacoes", titulo: "Avaliações", formato: "int" },
+              { campo: "nota_media", titulo: "Nota média", formato: "dec2" }] });
+
+  const limite = r.escala_max ? r.escala_min + 0.6 * (r.escala_max - r.escala_min) : null;
+  lista("c-ranking", [
+    { campo: "fornecedor", titulo: "Fornecedor", formato: "texto" }, { campo: "avaliacoes", titulo: "Avaliações", formato: "int" },
+    { campo: "nota_media", titulo: "Nota média", formato: "dec2" }, { campo: "pior_nota", titulo: "Pior nota", formato: "int" },
+    { campo: "ultima", titulo: "Última avaliação", formato: "data" },
+  ], d.ranking, { destacar: (l) => limite !== null && l.nota_media < limite });
+});
+</script>
+{% endblock %}

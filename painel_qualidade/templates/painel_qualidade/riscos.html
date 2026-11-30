@@ -1,0 +1,120 @@
+{% extends "paineis/base_painel.html" %}
+
+{% block painel %}
+<div class="pr-kpis">
+  <div class="kpi" data-kpi="aberto"><span class="kpi-rotulo">Em aberto</span><span class="kpi-valor">—</span><span class="kpi-nota"></span></div>
+  <div class="kpi" data-kpi="nao_iniciados"><span class="kpi-rotulo">Não iniciados</span><span class="kpi-valor">—</span><span class="kpi-nota"></span></div>
+  <div class="kpi alerta" data-kpi="atrasados"><span class="kpi-rotulo">Atrasados</span><span class="kpi-valor">—</span><span class="kpi-nota"></span></div>
+  <div class="kpi" data-kpi="concluidos"><span class="kpi-rotulo">Concluídos</span><span class="kpi-valor">—</span><span class="kpi-nota"></span></div>
+</div>
+
+<div class="pr-grade">
+  <section class="cartao" id="c-status">
+    <header><h2>Situação por tipo</h2><p class="sub">Todos os registros</p></header>
+    <div class="grafico baixo"></div>
+  </section>
+  <section class="cartao" id="c-idade">
+    <header><h2>Há quanto tempo os abertos estão abertos</h2><p class="sub">Desde a data de registro</p></header>
+    <div class="grafico baixo"></div>
+  </section>
+  <section class="cartao" id="c-setores">
+    <header><h2>Em aberto por setor responsável</h2><p class="sub">Atrasados na tabela</p></header>
+    <div class="grafico alto"></div>
+  </section>
+  <section class="cartao" id="c-origem">
+    <header><h2>De onde vêm os registros</h2><p class="sub">Origem informada</p></header>
+    <div class="grafico baixo"></div>
+  </section>
+  <section class="cartao largo" id="c-evolucao">
+    <header><h2>Registrados × concluídos</h2><p class="sub">Por mês · 24 meses</p></header>
+    <div class="grafico baixo"></div>
+  </section>
+  <section class="cartao largo" id="c-responsaveis">
+    <header><h2>Em aberto por responsável</h2><p class="sub">Um registro com dois responsáveis conta para os dois · ● tem registro atrasado</p></header>
+  </section>
+</div>
+{% endblock %}
+
+{% block aguardando %}
+<section class="pr-aguardando" data-aguardando>
+  <h3>Indicadores que aparecem quando a Qualidade passar a registrar no sistema</h3>
+  <ul></ul>
+</section>
+{% endblock %}
+
+{% block painel_script %}
+<script>
+Painel.iniciar(function (d) {
+  const { fmt, barras, semDados, tabela, kpi, ORDINAL } = Painel;
+  const soma = (campo) => d.resumo.reduce((s, r) => s + (r[campo] || 0), 0);
+  const porTipo = (campo) => d.resumo.map((r) => `${fmt.int(r[campo])} ${r.tipo.toLowerCase()}`).join(" · ");
+  kpi("aberto", fmt.int(soma("em_aberto")), porTipo("em_aberto"));
+  kpi("nao_iniciados", fmt.int(soma("nao_iniciados")), porTipo("nao_iniciados"));
+  kpi("atrasados", fmt.int(soma("atrasados")), `prazo vencido · ${fmt.int(soma("sem_prazo"))} abertos sem prazo`);
+  kpi("concluidos", fmt.int(soma("concluidos")), `de ${fmt.int(soma("total"))} registros · ${fmt.int(soma("cancelados"))} cancelados`);
+
+  // situação por tipo (cores fixas por status)
+  const tipos = [...new Set(d.status.map((s) => s.tipo))].sort();
+  const status = [["Não iniciado", "--serie-2"], ["Em andamento", "--serie-4"], ["Concluído", "--serie-1"], ["Cancelado", "--eixo"]];
+  const outros = [...new Set(d.status.map((s) => s.status))].filter((s) => !status.some(([n]) => n === s));
+  const valor = (t, st) => d.status.filter((s) => s.tipo === t && s.status === st).reduce((a, s) => a + s.quantidade, 0);
+  if (!tipos.length) semDados("c-status");
+  else barras("c-status", { horizontal: true, empilhado: true, rotulos: tipos,
+    series: [...status, ...outros.map((o) => [o, "--serie-5"])].map(([nome, cor]) => ({ nome, cor, dados: tipos.map((t) => valor(t, nome)) })) });
+  tabela("c-status", [{ campo: "tipo", titulo: "Tipo", formato: "texto" }, { campo: "status", titulo: "Situação", formato: "texto" },
+    { campo: "quantidade", titulo: "Registros", formato: "int" }], d.status);
+
+  const faixas = [["ate_90", "Até 90 dias"], ["de_91_a_180", "91 a 180 dias"], ["de_181_a_365", "181 a 365 dias"], ["mais_de_365", "Mais de 1 ano"]];
+  if (!d.idade.length) semDados("c-idade", "Nenhum registro em aberto.");
+  else barras("c-idade", { horizontal: true, empilhado: true, rotulos: d.idade.map((i) => i.tipo),
+    series: faixas.map(([campo, nome], k) => ({ nome, cor: ORDINAL[k + 1], dados: d.idade.map((i) => i[campo]) })) });
+  tabela("c-idade", [{ campo: "tipo", titulo: "Tipo", formato: "texto" }, ...faixas.map(([campo, nome]) => ({ campo, titulo: nome, formato: "int" }))], d.idade);
+
+  if (!d.setores.length) semDados("c-setores", "Nenhum registro em aberto.");
+  else barras("c-setores", { horizontal: true, empilhado: true, rotulos: d.setores.map((s) => s.setor), series: [
+    { nome: "Riscos", cor: "--serie-2", dados: d.setores.map((s) => s.riscos) },
+    { nome: "Melhorias", cor: "--serie-1", dados: d.setores.map((s) => s.melhorias) },
+  ] });
+  tabela("c-setores", [
+    { campo: "setor", titulo: "Setor", formato: "texto" }, { campo: "riscos", titulo: "Riscos", formato: "int" },
+    { campo: "melhorias", titulo: "Melhorias", formato: "int" }, { campo: "em_aberto", titulo: "Em aberto", formato: "int" },
+    { campo: "atrasados", titulo: "Atrasados", formato: "int" },
+  ], d.setores, { destacar: (s) => s.atrasados > 0 });
+
+  if (!d.origem.length) semDados("c-origem");
+  else barras("c-origem", { horizontal: true, empilhado: true, rotulos: d.origem.map((o) => o.origem), series: [
+    { nome: "Riscos", cor: "--serie-2", dados: d.origem.map((o) => o.riscos) },
+    { nome: "Melhorias", cor: "--serie-1", dados: d.origem.map((o) => o.melhorias) },
+  ] });
+  tabela("c-origem", [{ campo: "origem", titulo: "Origem", formato: "texto" }, { campo: "riscos", titulo: "Riscos", formato: "int" },
+    { campo: "melhorias", titulo: "Melhorias", formato: "int" }, { campo: "total", titulo: "Total", formato: "int" }], d.origem);
+
+  barras("c-evolucao", { rotulos: d.evolucao.map((m) => fmt.mes(m.mes)), series: [
+    { nome: "Registrados", cor: "--serie-2", dados: d.evolucao.map((m) => m.registrados) },
+    { nome: "Concluídos", cor: "--serie-1", dados: d.evolucao.map((m) => m.concluidos) },
+  ] });
+  tabela("c-evolucao", [{ campo: "mes", titulo: "Mês", formato: "mes" }, { campo: "registrados", titulo: "Registrados", formato: "int" },
+    { campo: "concluidos", titulo: "Concluídos", formato: "int" }], d.evolucao);
+
+  tabela("c-responsaveis", [
+    { campo: "responsavel", titulo: "Responsável", formato: "texto" }, { campo: "em_aberto", titulo: "Em aberto", formato: "int" },
+    { campo: "nao_iniciados", titulo: "Não iniciados", formato: "int" }, { campo: "atrasados", titulo: "Atrasados", formato: "int" },
+  ], d.responsaveis, { destacar: (l) => l.atrasados > 0 });
+  document.querySelector("#c-responsaveis details")?.setAttribute("open", "");
+
+  // o que ainda não é preenchido no sistema
+  const p = d.preenchimento;
+  const falta = [];
+  if (!p.com_indice_risco) falta.push("Matriz de risco: o índice de risco não está preenchido em nenhum registro.");
+  if (!p.com_tratamento) falta.push("Tratamento dos riscos (mitigar, aceitar, evitar...): campo vazio em todos os registros.");
+  if (!p.com_plano_acao) falta.push("Planos de ação: campo vazio em todos os registros.");
+  if (p.concluidos && p.concluidos_com_eficacia / p.concluidos < 0.5)
+    falta.push(`Eficácia das ações: só ${fmt.int(p.concluidos_com_eficacia)} de ${fmt.int(p.concluidos)} concluídos têm verificação de eficácia.`);
+  if (p.total && p.legados === p.total)
+    falta.push(`Todos os ${fmt.int(p.total)} registros vieram da planilha antiga; nenhum foi criado direto no sistema ainda.`);
+  const caixa = document.querySelector("[data-aguardando]");
+  caixa.hidden = !falta.length;
+  caixa.querySelector("ul").innerHTML = falta.map((f) => `<li>${f}</li>`).join("");
+});
+</script>
+{% endblock %}

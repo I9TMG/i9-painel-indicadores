@@ -1,0 +1,114 @@
+{% extends "paineis/base_painel.html" %}
+
+{% block filtros %}
+<label class="pr-filtro">Projeto
+  <select class="pr-select" data-projeto><option value="">Todos os projetos</option></select>
+</label>
+{% endblock %}
+
+{% block painel %}
+<div class="pr-kpis">
+  {% include "paineis/kpi.html" with nome="previsto" rotulo="Custo previsto" %}
+  {% include "paineis/kpi.html" with nome="realizado" rotulo="Realizado" %}
+  {% include "paineis/kpi.html" with nome="empenhado" rotulo="Empenhado" %}
+  {% include "paineis/kpi.html" with nome="comprometido" rotulo="Orçamento comprometido" %}
+  {% include "paineis/kpi.html" with nome="acima" rotulo="Projetos acima do previsto" tom="alerta" %}
+</div>
+
+<div class="pr-grade">
+  <section class="cartao largo" id="c-curva">
+    <header><h2>Curva de custos: planejado × realizado</h2><p class="sub">Valores acumulados por mês · o planejado distribui o custo de cada tarefa entre as datas previstas de início e fim</p></header>
+    <div class="grafico alto"></div>
+  </section>
+  <section class="cartao largo" id="c-projetos">
+    <header><h2>Custos por projeto</h2><p class="sub">Revisão mais recente de cada projeto · ● comprometido acima do previsto</p></header>
+    <div class="grafico"></div>
+  </section>
+  <section class="cartao" id="c-compras">
+    <header><h2>Compras pendentes do projeto</h2><p class="sub">Itens de solicitação de compra dos projetos do PMS · até 15</p></header>
+    <div class="grafico"></div>
+  </section>
+  <section class="cartao" id="c-estouros">
+    <header><h2>Tarefas com maior estouro</h2><p class="sub">Realizado + empenhado acima do previsto · até 20</p></header>
+  </section>
+</div>
+{% endblock %}
+
+{% block aguardando %}
+<section class="pr-aguardando">
+  <h3>Como ler</h3>
+  <ul>
+    <li>Comprometido = realizado + empenhado (já pedido, ainda não pago). Saldo = previsto − comprometido.</li>
+    <li data-obs-fora></li>
+    <li data-obs-atualizado></li>
+  </ul>
+</section>
+{% endblock %}
+
+{% block painel_script %}
+<script>
+(function () {
+  const seletor = document.querySelector("[data-projeto]");
+  seletor.addEventListener("change", () => Painel.filtrar("projeto", seletor.value));
+
+  Painel.iniciar(function (d) {
+    const { fmt, grafico, lista, kpi } = Painel;
+    if (seletor.options.length <= 1) {
+      d.projetos.forEach((p) => seletor.add(new Option(p.nome.length > 60 ? p.nome.slice(0, 58) + "…" : p.nome, p.chave)));
+    }
+    seletor.value = d.projeto || "";
+
+    const r = d.resumo;
+    kpi("previsto", fmt.moeda(r.previsto), `${fmt.int(r.projetos)} projeto(s)`);
+    kpi("realizado", fmt.moeda(r.realizado));
+    kpi("empenhado", fmt.moeda(r.empenhado), "pedido e ainda não realizado");
+    kpi("comprometido", fmt.pct(r.pct_comprometido), "realizado + empenhado ÷ previsto");
+    kpi("acima", fmt.int(r.acima_do_previsto));
+
+    grafico("c-curva", { linhas: d.curva, rotulo: "mes", rotuloFormato: "mes", formato: "moeda", linhaSimples: true,
+      vazio: "Sem tarefas com datas previstas nem custos mensais.",
+      series: [{ campo: "planejado_acumulado", nome: "Planejado acumulado", cor: "--serie-4" },
+               { campo: "realizado_acumulado", nome: "Realizado acumulado", cor: "--serie-1" }],
+      colunas: [{ campo: "mes", titulo: "Mês", formato: "mes" }, { campo: "planejado", titulo: "Planejado no mês", formato: "moeda" },
+                { campo: "realizado", titulo: "Realizado no mês", formato: "moeda" }, { campo: "empenhado", titulo: "Empenhado no mês", formato: "moeda" },
+                { campo: "planejado_acumulado", titulo: "Planejado acumulado", formato: "moeda" },
+                { campo: "realizado_acumulado", titulo: "Realizado acumulado", formato: "moeda" }] });
+
+    d.por_projeto.forEach((p) => { p.saldo_positivo = Math.max(p.saldo || 0, 0); });
+    grafico("c-projetos", { linhas: d.por_projeto, rotulo: (l) => l.projeto, formato: "moeda", horizontal: true, empilhado: true,
+      vazio: "Nenhum projeto com custos no PMS.",
+      series: [{ campo: "realizado", nome: "Realizado", cor: "--serie-1" }, { campo: "empenhado", nome: "Empenhado", cor: "--serie-4" },
+               { campo: "saldo_positivo", nome: "Saldo", cor: "--eixo" }],
+      colunas: [{ campo: "projeto", titulo: "Projeto", formato: "texto" }, { campo: "descricao", titulo: "Descrição", formato: "texto" },
+                { campo: "revisao", titulo: "Revisão", formato: "texto" }, { campo: "previsto", titulo: "Previsto", formato: "moeda" },
+                { campo: "realizado", titulo: "Realizado", formato: "moeda" }, { campo: "empenhado", titulo: "Empenhado", formato: "moeda" },
+                { campo: "saldo", titulo: "Saldo", formato: "moeda" }, { campo: "pct_comprometido", titulo: "% comprometido", formato: "pct" },
+                { campo: "tarefas_estouradas", titulo: "Tarefas estouradas", formato: "int" }],
+      destacar: (p) => p.saldo < 0 });
+
+    grafico("c-compras", { linhas: d.compras, rotulo: "projeto", rotuloTitulo: "Projeto", horizontal: true, empilhado: true,
+      vazio: "Nenhuma compra pendente.",
+      series: [{ campo: "atrasados", nome: "Entrega atrasada", cor: "--serie-2" },
+               { campo: "aguardando_entrega", nome: "Aguardando entrega", cor: "--serie-1" },
+               { campo: "aguardando_pedido", nome: "Aguardando pedido", cor: "--serie-4" }] });
+
+    lista("c-estouros", [
+      { campo: "projeto", titulo: "Projeto", formato: "texto" }, { campo: "tarefa", titulo: "Tarefa", formato: "texto" },
+      { campo: "descricao", titulo: "Descrição", formato: "texto" }, { campo: "previsto", titulo: "Previsto", formato: "moeda" },
+      { campo: "comprometido", titulo: "Comprometido", formato: "moeda" }, { campo: "estouro", titulo: "Estouro", formato: "moeda" },
+    ], d.estouros);
+
+    Painel.avisar([
+      Painel.seAntigo(d.atualizado_em, "Os custos do PMS"),
+      Painel.seAntigo(d.compras_ate, "Os dados de compras"),
+    ]);
+    const fc = d.fora_da_curva || {};
+    document.querySelector("[data-obs-fora]").textContent = fc.tarefas
+      ? `${fmt.int(fc.tarefas)} tarefa(s) com datas previstas ausentes ou fictícias (ex.: 2050), somando ${fmt.moeda(fc.valor)} de custo previsto, ficaram fora da curva planejada. Os totais por projeto incluem essas tarefas.`
+      : "Todas as tarefas com custo previsto entraram na curva planejada.";
+    document.querySelector("[data-obs-atualizado]").textContent =
+      d.atualizado_em ? `Custos do PMS atualizados em ${new Date(d.atualizado_em).toLocaleString("pt-BR")}.` : "";
+  });
+})();
+</script>
+{% endblock %}

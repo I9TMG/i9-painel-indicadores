@@ -1,0 +1,89 @@
+{% extends "paineis/base_painel.html" %}
+
+{% block painel %}
+<div class="pr-kpis">
+  {% include "paineis/kpi.html" with nome="aberto" rotulo="A receber" %}
+  {% include "paineis/kpi.html" with nome="vencido" rotulo="Vencido (inadimplência)" tom="alerta" %}
+  {% include "paineis/kpi.html" with nome="mes" rotulo="Vence em 30 dias" %}
+  {% include "paineis/kpi.html" with nome="faturado" rotulo="Faturado no mês" %}
+</div>
+
+<div class="pr-grade">
+  <section class="cartao" id="c-agenda">
+    <header><h2>Agenda de recebimentos</h2><p class="sub">Valor a receber por semana de vencimento · próximas 8 semanas</p></header>
+    <div class="grafico"></div>
+  </section>
+  <section class="cartao" id="c-atraso">
+    <header><h2>Inadimplência por tempo de atraso</h2><p class="sub">Títulos em aberto com vencimento passado</p></header>
+    <div class="grafico"></div>
+  </section>
+  <section class="cartao largo" id="c-faturamento">
+    <header><h2>Faturamento por mês</h2><p class="sub">Valor dos títulos emitidos (sem cancelados) · 12 meses</p></header>
+    <div class="grafico baixo"></div>
+  </section>
+  <section class="cartao" id="c-clientes">
+    <header><h2>Clientes com mais valor em aberto</h2><p class="sub">Até 15 · parte vencida em destaque</p></header>
+    <div class="grafico alto"></div>
+  </section>
+  <section class="cartao" id="c-projetos">
+    <header><h2>Receitas por projeto</h2><p class="sub">Vencimentos dos últimos 12 meses (sem cancelados)</p></header>
+    <div class="grafico alto"></div>
+  </section>
+</div>
+{% endblock %}
+
+{% block aguardando %}
+<section class="pr-aguardando">
+  <h3>Observações</h3>
+  <ul>
+    <li>O Omie não informa a data em que o cliente pagou, por isso não há "recebido por mês" nem prazo médio de recebimento.</li>
+    <li data-obs-conversao></li>
+  </ul>
+</section>
+{% endblock %}
+
+{% block painel_script %}
+<script>
+Painel.iniciar(function (d) {
+  const { fmt, grafico, kpi } = Painel;
+  const r = d.resumo;
+  kpi("aberto", fmt.moeda(r.valor_em_aberto), `${fmt.int(r.titulos_em_aberto)} títulos`);
+  kpi("vencido", fmt.moeda(r.valor_vencido), r.pct_vencido === null ? "" : `${fmt.pct(r.pct_vencido)} do valor a receber · ${fmt.int(r.titulos_vencidos)} títulos`);
+  kpi("mes", fmt.moeda(r.a_receber_30_dias));
+  const mesAtual = d.faturamento[d.faturamento.length - 1] || {};
+  kpi("faturado", fmt.moeda(mesAtual.valor), `${fmt.int(mesAtual.titulos)} títulos emitidos`);
+
+  grafico("c-agenda", { linhas: d.agenda, rotulo: "semana", rotuloFormato: "semana", formato: "moeda",
+    series: [{ campo: "valor", nome: "A receber", cor: "--serie-3" }],
+    colunas: [{ campo: "semana", titulo: "Semana de", formato: "data" }, { campo: "titulos", titulo: "Títulos", formato: "int" },
+              { campo: "valor", titulo: "Valor", formato: "moeda" }] });
+
+  grafico("c-atraso", { linhas: d.atraso, rotulo: "faixa", formato: "moeda", horizontal: true,
+    series: [{ campo: "valor", nome: "Vencido", cor: "--serie-2" }],
+    colunas: [{ campo: "faixa", titulo: "Atraso", formato: "texto" }, { campo: "titulos", titulo: "Títulos", formato: "int" },
+              { campo: "valor", titulo: "Valor", formato: "moeda" }] });
+
+  grafico("c-faturamento", { linhas: d.faturamento, rotulo: "mes", rotuloFormato: "mes", formato: "moeda",
+    series: [{ campo: "valor", nome: "Faturado", cor: "--serie-1" }],
+    colunas: [{ campo: "mes", titulo: "Mês", formato: "mes" }, { campo: "titulos", titulo: "Títulos", formato: "int" },
+              { campo: "valor", titulo: "Valor", formato: "moeda" }] });
+
+  d.clientes.forEach((c) => { c.a_vencer = Math.round((c.em_aberto - c.vencido) * 100) / 100; });
+  grafico("c-clientes", { linhas: d.clientes, rotulo: "cliente", formato: "moeda", horizontal: true, empilhado: true,
+    vazio: "Nenhum valor em aberto.",
+    series: [{ campo: "a_vencer", nome: "A vencer", cor: "--serie-1" }, { campo: "vencido", nome: "Vencido", cor: "--serie-2" }],
+    colunas: [{ campo: "cliente", titulo: "Cliente", formato: "texto" }, { campo: "titulos", titulo: "Títulos", formato: "int" },
+              { campo: "em_aberto", titulo: "Em aberto", formato: "moeda" }, { campo: "vencido", titulo: "Vencido", formato: "moeda" }] });
+
+  grafico("c-projetos", { linhas: d.projetos, rotulo: "projeto", formato: "moeda", horizontal: true,
+    series: [{ campo: "valor", nome: "Receita", cor: "--serie-1" }],
+    colunas: [{ campo: "projeto", titulo: "Projeto", formato: "texto" }, { campo: "titulos", titulo: "Títulos", formato: "int" },
+              { campo: "valor", titulo: "Receita", formato: "moeda" }, { campo: "em_aberto", titulo: "Ainda a receber", formato: "moeda" }] });
+
+  const problemas = (r.datas_nao_reconhecidas || 0) + (r.valores_nao_reconhecidos || 0);
+  document.querySelector("[data-obs-conversao]").textContent =
+    (r.atualizado_em ? `Dados do Omie atualizados em ${new Date(r.atualizado_em).toLocaleString("pt-BR")}. ` : "") +
+    (problemas ? `${fmt.int(r.datas_nao_reconhecidas)} data(s) e ${fmt.int(r.valores_nao_reconhecidos)} valor(es) em formato não reconhecido ficaram de fora.` : "Todas as datas e valores do Omie foram reconhecidos.");
+});
+</script>
+{% endblock %}

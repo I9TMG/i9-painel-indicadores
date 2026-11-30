@@ -1,0 +1,111 @@
+{% extends "paineis/base_painel.html" %}
+
+{% block painel %}
+<div class="pr-kpis">
+  {% include "paineis/kpi.html" with nome="aberto" rotulo="Em aberto" %}
+  {% include "paineis/kpi.html" with nome="vencido" rotulo="Vencido" tom="alerta" %}
+  {% include "paineis/kpi.html" with nome="semana" rotulo="Vence em 7 dias" %}
+  {% include "paineis/kpi.html" with nome="mes" rotulo="Vence em 30 dias" %}
+  {% include "paineis/kpi.html" with nome="pago" rotulo="Pago no mês" %}
+</div>
+
+<div class="pr-grade">
+  <section class="cartao" id="c-agenda">
+    <header><h2>Agenda de pagamentos</h2><p class="sub">Valor a pagar por semana de vencimento · próximas 8 semanas</p></header>
+    <div class="grafico"></div>
+  </section>
+  <section class="cartao" id="c-atraso">
+    <header><h2>Vencidos por tempo de atraso</h2><p class="sub">Títulos em aberto com vencimento passado</p></header>
+    <div class="grafico"></div>
+  </section>
+  <section class="cartao largo" id="c-pagamentos">
+    <header><h2>Pagamentos por mês</h2><p class="sub">Valor pago (barras) e % dos pagamentos feitos até o vencimento (na tabela) · 12 meses</p></header>
+    <div class="grafico"></div>
+  </section>
+  <section class="cartao" id="c-fornecedores">
+    <header><h2>Fornecedores com mais valor em aberto</h2><p class="sub">Até 15 · parte vencida em destaque</p></header>
+    <div class="grafico alto"></div>
+  </section>
+  <section class="cartao" id="c-categorias">
+    <header><h2>Despesas por categoria</h2><p class="sub">Vencimentos dos últimos 12 meses · categorias do Omie</p></header>
+    <div class="grafico alto"></div>
+  </section>
+  <section class="cartao" id="c-departamentos">
+    <header><h2>Despesas por departamento</h2><p class="sub">Rateio do Omie · vencimentos dos últimos 12 meses</p></header>
+    <div class="grafico alto"></div>
+  </section>
+  <section class="cartao" id="c-prazo">
+    <header><h2>Prazo concedido pelos fornecedores</h2><p class="sub">Dias médios entre a emissão e o vencimento, por mês de emissão · 12 meses</p></header>
+    <div class="grafico alto"></div>
+  </section>
+</div>
+{% endblock %}
+
+{% block aguardando %}
+<section class="pr-aguardando">
+  <h3>Observações</h3>
+  <ul>
+    <li>Saldo de cada título = valor a pagar informado pelo Omie. Títulos pagos e cancelados não entram.</li>
+    <li data-obs-pagamentos></li>
+    <li data-obs-sync></li>
+  </ul>
+</section>
+{% endblock %}
+
+{% block painel_script %}
+<script>
+Painel.iniciar(function (d) {
+  const { fmt, grafico, kpi } = Painel;
+  const r = d.resumo;
+  kpi("aberto", fmt.moeda(r.valor_em_aberto), `${fmt.int(r.titulos_em_aberto)} títulos`);
+  kpi("vencido", fmt.moeda(r.valor_vencido), `${fmt.int(r.titulos_vencidos)} títulos`);
+  kpi("semana", fmt.moeda(r.a_vencer_7_dias));
+  kpi("mes", fmt.moeda(r.a_vencer_30_dias));
+  kpi("pago", fmt.moeda(r.pago_no_mes));
+
+  grafico("c-agenda", { linhas: d.agenda, rotulo: "semana", rotuloTitulo: "Semana de", rotuloFormato: "semana", formato: "moeda",
+    series: [{ campo: "valor", nome: "A pagar", cor: "--serie-2" }],
+    colunas: [{ campo: "semana", titulo: "Semana de", formato: "data" }, { campo: "titulos", titulo: "Títulos", formato: "int" },
+              { campo: "valor", titulo: "Valor", formato: "moeda" }] });
+
+  grafico("c-atraso", { linhas: d.atraso, rotulo: "faixa", rotuloTitulo: "Atraso", formato: "moeda", horizontal: true,
+    series: [{ campo: "valor", nome: "Vencido", cor: "--serie-2" }],
+    colunas: [{ campo: "faixa", titulo: "Atraso", formato: "texto" }, { campo: "titulos", titulo: "Títulos", formato: "int" },
+              { campo: "valor", titulo: "Valor", formato: "moeda" }] });
+
+  grafico("c-pagamentos", { linhas: d.pagamentos, rotulo: "mes", rotuloTitulo: "Mês", rotuloFormato: "mes", formato: "moeda",
+    series: [{ campo: "valor_pago", nome: "Valor pago", cor: "--serie-1" }],
+    colunas: [{ campo: "mes", titulo: "Mês", formato: "mes" }, { campo: "valor_pago", titulo: "Valor pago", formato: "moeda" },
+              { campo: "baixas", titulo: "Pagamentos", formato: "int" }, { campo: "pct_em_dia", titulo: "% até o vencimento", formato: "pct" }] });
+
+  grafico("c-fornecedores", { linhas: d.fornecedores.filter((f) => f.em_aberto > 0), rotulo: "fornecedor", formato: "moeda",
+    horizontal: true, empilhado: true, vazio: "Nenhum valor em aberto.",
+    series: [{ campo: "a_vencer", nome: "A vencer", cor: "--serie-1" }, { campo: "vencido", nome: "Vencido", cor: "--serie-2" }],
+    colunas: [{ campo: "fornecedor", titulo: "Fornecedor", formato: "texto" }, { campo: "em_aberto", titulo: "Em aberto", formato: "moeda" },
+              { campo: "vencido", titulo: "Vencido", formato: "moeda" }, { campo: "pago_12m", titulo: "Pago em 12 meses", formato: "moeda" }] });
+
+  grafico("c-categorias", { linhas: d.categorias, rotulo: "categoria", rotuloTitulo: "Categoria", formato: "moeda", horizontal: true,
+    vazio: "Nenhum título ligado ao Omie nos últimos 12 meses.",
+    series: [{ campo: "valor", nome: "Valor", cor: "--serie-1" }],
+    colunas: [{ campo: "categoria", titulo: "Categoria", formato: "texto" }, { campo: "titulos", titulo: "Títulos", formato: "int" },
+              { campo: "valor", titulo: "Valor", formato: "moeda" }] });
+
+  grafico("c-prazo", { linhas: d.prazo, rotulo: "mes", rotuloTitulo: "Mês", rotuloFormato: "mes", formato: "dec1",
+    series: [{ campo: "prazo_medio_dias", nome: "Prazo médio (dias)", cor: "--serie-3" }],
+    colunas: [{ campo: "mes", titulo: "Mês", formato: "mes" }, { campo: "titulos", titulo: "Títulos", formato: "int" },
+              { campo: "prazo_medio_dias", titulo: "Prazo médio (dias)", formato: "dec1" }, { campo: "com_cartao", titulo: "Pagos com cartão", formato: "int" }] });
+
+  grafico("c-departamentos", { linhas: d.departamentos, rotulo: "departamento", formato: "moeda", horizontal: true,
+    vazio: "Nenhum rateio por departamento nos últimos 12 meses.",
+    series: [{ campo: "valor", nome: "Valor", cor: "--serie-5" }],
+    colunas: [{ campo: "departamento", titulo: "Departamento", formato: "texto" }, { campo: "titulos", titulo: "Títulos", formato: "int" },
+              { campo: "valor", titulo: "Valor", formato: "moeda" }] });
+
+  document.querySelector("[data-obs-pagamentos]").textContent =
+    (r.pagamentos_desde ? `Os pagamentos (baixas) estão registrados desde ${fmt.data(r.pagamentos_desde)}: o gráfico de pagamentos começa nessa data.` : "Nenhum pagamento registrado.")
+    + (r.vencem_apos_3_anos ? ` ${fmt.int(r.vencem_apos_3_anos)} título(s) em aberto vencem daqui a mais de 3 anos (conferir no Omie).` : "");
+  document.querySelector("[data-obs-sync]").textContent = (r.sincronizado_em ? `Última sincronização com o Omie: ${new Date(r.sincronizado_em).toLocaleString("pt-BR")}.` : "")
+    + (r.com_lacunas ? ` ${fmt.int(r.com_lacunas)} título(s) com lacunas no histórico de pagamentos.` : "");
+});
+</script>
+{% endblock %}

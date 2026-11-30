@@ -1,0 +1,79 @@
+{% extends "paineis/base_painel.html" %}
+
+{% block painel %}
+<div class="pr-kpis">
+  {% include "paineis/kpi.html" with nome="aberto" rotulo="Chamados em aberto" %}
+  {% include "paineis/kpi.html" with nome="mes" rotulo="Abertos no mês" %}
+  {% include "paineis/kpi.html" with nome="tempo" rotulo="Tempo típico de resolução" %}
+  {% include "paineis/kpi.html" with nome="validados" rotulo="Validados pelo solicitante" %}
+  {% include "paineis/kpi.html" with nome="cancelados" rotulo="Cancelados" %}
+</div>
+
+<div class="pr-grade">
+  <section class="cartao largo" id="c-evolucao">
+    <header><h2>Abertos, fechados e estoque em aberto</h2><p class="sub">Por mês · 12 meses · a linha mostra os chamados em aberto no fim de cada mês</p></header>
+    <div class="grafico"></div>
+  </section>
+  <section class="cartao" id="c-categorias">
+    <header><h2>Chamados por categoria</h2><p class="sub">Últimos 90 dias · sem cancelados</p></header>
+    <div class="grafico"></div>
+  </section>
+  <section class="cartao" id="c-setores">
+    <header><h2>Chamados por setor</h2><p class="sub">Setor de quem abriu · últimos 90 dias · sem cancelados</p></header>
+    <div class="grafico"></div>
+  </section>
+  <section class="cartao" id="c-prioridade">
+    <header><h2>Tempo de resolução por prioridade</h2><p class="sub">Horas · mediana e tempo em que 90% são resolvidos · últimos 90 dias</p></header>
+    <div class="grafico baixo"></div>
+  </section>
+  <section class="cartao" id="c-tecnicos">
+    <header><h2>Carga por técnico</h2><p class="sub">Em aberto e fechados nos últimos 30 dias</p></header>
+    <div class="grafico baixo"></div>
+  </section>
+  <section class="cartao largo" id="c-antigos">
+    <header><h2>Chamados em aberto mais antigos</h2><p class="sub">Até 20</p></header>
+  </section>
+</div>
+{% endblock %}
+
+{% block painel_script %}
+<script>
+Painel.iniciar(function (d) {
+  const { fmt, grafico, lista, kpi } = Painel;
+  const r = d.resumo;
+  kpi("aberto", fmt.int(r.em_aberto), `${fmt.int(r.sem_tecnico)} sem técnico`);
+  kpi("mes", fmt.int(r.abertos_no_mes), `${fmt.int(r.fechados_no_mes)} fechados no mês`);
+  kpi("tempo", fmt.horas(r.horas_mediana), "mediana · últimos 90 dias");
+  kpi("validados", fmt.pct(r.pct_validados), r.pct_automaticos === null ? "" : `${fmt.pct(r.pct_automaticos)} encerrados automaticamente`);
+  kpi("cancelados", fmt.int(r.cancelados_90d), "últimos 90 dias · ficam fora dos demais números");
+
+  grafico("c-evolucao", { linhas: d.evolucao, rotulo: "mes", rotuloTitulo: "Mês", rotuloFormato: "mes",
+    series: [{ campo: "abertos", nome: "Abertos", cor: "--serie-2" }, { campo: "fechados", nome: "Fechados", cor: "--serie-1" },
+             { campo: "em_aberto_fim_mes", nome: "Em aberto no fim do mês", cor: "--texto-2", tipo: "linha" }] });
+
+  const porNome = { rotulo: "nome", horizontal: true, empilhado: true, vazio: "Nenhum chamado nos últimos 90 dias.",
+    series: [{ campo: "fechados", nome: "Fechados", cor: "--serie-1" }, { campo: "em_aberto", nome: "Em aberto", cor: "--serie-2" }] };
+  [d.categorias, d.setores].forEach((ls) => ls.forEach((l) => { l.fechados = l.chamados - l.em_aberto; }));
+  grafico("c-categorias", { ...porNome, linhas: d.categorias, rotuloTitulo: "Categoria" });
+  grafico("c-setores", { ...porNome, linhas: d.setores, rotuloTitulo: "Setor" });
+
+  grafico("c-prioridade", { linhas: d.prioridade, rotulo: "prioridade", rotuloTitulo: "Prioridade", formato: "horas", horizontal: true,
+    vazio: "Nenhum chamado resolvido nos últimos 90 dias.",
+    series: [{ campo: "horas_mediana", nome: "Mediana", cor: "--serie-1" }, { campo: "horas_p90", nome: "90% resolvidos em até", cor: "--serie-4" }],
+    colunas: [{ campo: "prioridade", titulo: "Prioridade", formato: "texto" }, { campo: "resolvidos", titulo: "Resolvidos", formato: "int" },
+              { campo: "horas_mediana", titulo: "Mediana", formato: "horas" }, { campo: "horas_p90", titulo: "90% em até", formato: "horas" }] });
+
+  grafico("c-tecnicos", { linhas: d.tecnicos, rotulo: "tecnico", rotuloTitulo: "Técnico", horizontal: true,
+    vazio: "Nenhum chamado.", series: [{ campo: "em_aberto", nome: "Em aberto", cor: "--serie-2" }, { campo: "fechados_30d", nome: "Fechados em 30 dias", cor: "--serie-1" }],
+    colunas: [{ campo: "tecnico", titulo: "Técnico", formato: "texto" }, { campo: "em_aberto", titulo: "Em aberto", formato: "int" },
+              { campo: "fechados_30d", titulo: "Fechados em 30 dias", formato: "int" }, { campo: "horas_mediana", titulo: "Tempo mediano", formato: "horas" }] });
+
+  lista("c-antigos", [
+    { campo: "id", titulo: "Nº", formato: "texto" }, { campo: "titulo", titulo: "Título", formato: "texto" },
+    { campo: "categoria", titulo: "Categoria", formato: "texto" }, { campo: "prioridade", titulo: "Prioridade", formato: "texto" },
+    { campo: "setor", titulo: "Setor", formato: "texto" }, { campo: "status", titulo: "Status", formato: "texto" },
+    { campo: "tecnico", titulo: "Técnico", formato: "texto" }, { campo: "dias", titulo: "Dias em aberto", formato: "int" },
+  ], d.antigos);
+});
+</script>
+{% endblock %}

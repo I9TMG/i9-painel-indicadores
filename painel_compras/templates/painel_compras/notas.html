@@ -1,0 +1,85 @@
+{% extends "paineis/base_painel.html" %}
+
+{% block painel %}
+<div class="pr-kpis">
+  {% include "paineis/kpi.html" with nome="mes" rotulo="Comprado no mês" %}
+  {% include "paineis/kpi.html" with nome="ano" rotulo="Comprado em 12 meses" %}
+  {% include "paineis/kpi.html" with nome="concentracao" rotulo="Concentração" %}
+  {% include "paineis/kpi.html" with nome="pendencias" rotulo="Notas com item pendente" %}
+  {% include "paineis/kpi.html" with nome="receber" rotulo="Notas não recebidas" %}
+</div>
+
+<div class="pr-grade">
+  <section class="cartao largo" id="c-mensal">
+    <header><h2>Valor comprado por mês</h2><p class="sub">Itens das notas de entrada válidas (sem canceladas e denegadas) · 12 meses</p></header>
+    <div class="grafico"></div>
+  </section>
+  <section class="cartao" id="c-fornecedores">
+    <header><h2>Fornecedores com maior valor comprado</h2><p class="sub">Últimos 12 meses · até 15 · % do total na tabela</p></header>
+    <div class="grafico alto"></div>
+  </section>
+  <section class="cartao" id="c-produtos">
+    <header><h2>Produtos com maior valor comprado</h2><p class="sub">Últimos 12 meses · até 15</p></header>
+    <div class="grafico alto"></div>
+  </section>
+  <section class="cartao" id="c-pendencias">
+    <header><h2>Pendências nos itens das notas</h2><p class="sub">Itens que o sistema não conseguiu ligar ao pedido ou ao produto</p></header>
+    <div class="grafico baixo"></div>
+  </section>
+  <section class="cartao" id="c-etapas">
+    <header><h2>Notas por etapa</h2><p class="sub">Últimos 12 meses · códigos de etapa do Omie</p></header>
+    <div class="grafico baixo"></div>
+  </section>
+</div>
+{% endblock %}
+
+{% block aguardando %}
+<section class="pr-aguardando">
+  <h3>Atualidade dos dados</h3>
+  <ul data-atualidade></ul>
+</section>
+{% endblock %}
+
+{% block painel_script %}
+<script>
+Painel.iniciar(function (d) {
+  const { fmt, grafico, kpi } = Painel;
+  const atual = d.mensal[d.mensal.length - 1] || {};
+  const total = d.mensal.reduce((s, m) => s + (m.valor || 0), 0);
+  kpi("mes", fmt.moeda(atual.valor), `${fmt.int(atual.notas)} notas`);
+  kpi("ano", fmt.moeda(total), `${fmt.int(d.mensal.reduce((s, m) => s + m.notas, 0))} notas`);
+  const top5 = d.fornecedores.slice(0, 5).reduce((s, f) => s + (f.pct || 0), 0);
+  kpi("concentracao", d.fornecedores.length ? fmt.pct(top5) : "—", "do valor com os 5 maiores fornecedores");
+  const s = d.situacao;
+  kpi("pendencias", fmt.int(s.com_pendencia));
+  kpi("receber", fmt.int(s.nao_recebidas), s.dias_ate_receber === null ? "" : `recebimento típico: ${fmt.int(s.dias_ate_receber)} dias após a emissão`);
+
+  grafico("c-mensal", { linhas: d.mensal, rotulo: "mes", rotuloFormato: "mes", formato: "moeda",
+    series: [{ campo: "valor", nome: "Valor comprado", cor: "--serie-1" }],
+    colunas: [{ campo: "mes", titulo: "Mês", formato: "mes" }, { campo: "notas", titulo: "Notas", formato: "int" },
+              { campo: "fornecedores", titulo: "Fornecedores", formato: "int" }, { campo: "valor", titulo: "Valor", formato: "moeda" }] });
+
+  grafico("c-fornecedores", { linhas: d.fornecedores, rotulo: "fornecedor", formato: "moeda", horizontal: true,
+    vazio: "Nenhuma nota nos últimos 12 meses.", series: [{ campo: "valor", nome: "Valor", cor: "--serie-1" }],
+    colunas: [{ campo: "fornecedor", titulo: "Fornecedor", formato: "texto" }, { campo: "notas", titulo: "Notas", formato: "int" },
+              { campo: "valor", titulo: "Valor", formato: "moeda" }, { campo: "pct", titulo: "% do total", formato: "pct" }] });
+
+  grafico("c-produtos", { linhas: d.produtos, rotulo: "produto", formato: "moeda", horizontal: true,
+    vazio: "Nenhuma nota nos últimos 12 meses.", series: [{ campo: "valor", nome: "Valor", cor: "--serie-3" }],
+    colunas: [{ campo: "produto", titulo: "Produto", formato: "texto" }, { campo: "quantidade", titulo: "Quantidade", formato: "dec2" },
+              { campo: "unidade", titulo: "Un.", formato: "texto" }, { campo: "valor", titulo: "Valor", formato: "moeda" },
+              { campo: "fornecedores", titulo: "Fornecedores", formato: "int" }] });
+
+  grafico("c-etapas", { linhas: d.etapas, rotulo: "etapa", rotuloTitulo: "Etapa", horizontal: true,
+    vazio: "Nenhuma nota nos últimos 12 meses.", series: [{ campo: "notas", nome: "Notas", cor: "--serie-1" }] });
+
+  grafico("c-pendencias", { linhas: d.tipos_pendencia, rotulo: "tipo", rotuloTitulo: "Pendência", horizontal: true,
+    vazio: "Nenhum item com pendência.", series: [{ campo: "itens", nome: "Itens", cor: "--serie-2" }],
+    colunas: [{ campo: "tipo", titulo: "Pendência", formato: "texto" }, { campo: "itens", titulo: "Itens", formato: "int" },
+              { campo: "notas", titulo: "Notas", formato: "int" }] });
+
+  PainelCompras.atualidade(d.atualidade);
+});
+</script>
+{% include "painel_compras/_atualidade.html" %}
+{% endblock %}

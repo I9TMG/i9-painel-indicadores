@@ -1,0 +1,142 @@
+{% extends "paineis/base_painel.html" %}
+
+{% block filtros %}
+<label class="pr-filtro">Período
+  <select class="pr-select" data-periodo>
+    <option value="12m">Últimos 12 meses</option>
+    <option value="24m">Últimos 24 meses</option>
+    <option value="tudo">Todo o histórico</option>
+  </select>
+</label>
+{% endblock %}
+
+{% block painel %}
+<div class="pr-kpis">
+  <div class="kpi" data-kpi="total"><span class="kpi-rotulo">RNCs no período</span><span class="kpi-valor">—</span><span class="kpi-nota"></span></div>
+  <div class="kpi" data-kpi="pareto"><span class="kpi-rotulo">Concentração</span><span class="kpi-valor">—</span><span class="kpi-nota"></span></div>
+  <div class="kpi" data-kpi="reincidencia"><span class="kpi-rotulo">Reincidências</span><span class="kpi-valor">—</span><span class="kpi-nota"></span></div>
+  <div class="kpi" data-kpi="eficacia"><span class="kpi-rotulo">Concluídas com eficácia verificada</span><span class="kpi-valor">—</span><span class="kpi-nota"></span></div>
+</div>
+
+<div class="pr-grade">
+  <section class="cartao" id="c-categorias">
+    <header><h2>RNCs por categoria</h2><p class="sub">Da maior para a menor · % acumulado na tabela · siglas como estão no sistema</p></header>
+    <div class="grafico alto"></div>
+  </section>
+  <section class="cartao" id="c-detector">
+    <header><h2>Quem detectou</h2><p class="sub">Em aberto em destaque</p></header>
+    <div class="grafico baixo"></div>
+  </section>
+  <section class="cartao" id="c-origem">
+    <header><h2>RNCs por origem</h2><p class="sub">Siglas como estão no sistema</p></header>
+    <div class="grafico"></div>
+  </section>
+  <section class="cartao" id="c-criticidade">
+    <header><h2>RNCs por criticidade</h2></header>
+    <div class="grafico baixo"></div>
+  </section>
+  <section class="cartao" id="c-locais">
+    <header><h2>Locais com mais RNCs</h2><p class="sub">Até 15</p></header>
+    <div class="grafico alto"></div>
+  </section>
+  <section class="cartao" id="c-equipamentos">
+    <header><h2>Equipamentos com mais RNCs</h2><p class="sub">Até 15</p></header>
+    <div class="grafico alto"></div>
+  </section>
+  <section class="cartao" id="c-projetos">
+    <header><h2>Projetos com mais RNCs</h2><p class="sub">Até 15</p></header>
+    <div class="grafico alto"></div>
+  </section>
+  <section class="cartao" id="c-tratamento">
+    <header><h2>Tratamento das RNCs concluídas</h2><p class="sub">% das concluídas com cada etapa preenchida (ISO 9001, item 10.2)</p></header>
+    <div class="grafico"></div>
+  </section>
+  <section class="cartao largo" id="c-reincidencia">
+    <header><h2>Reincidência: mesmo local e mesma categoria</h2><p class="sub">2 ou mais RNCs no período · pode indicar que a ação corretiva não eliminou a causa · ● ainda tem RNC em aberto</p></header>
+  </section>
+  <section class="cartao largo" id="c-registro">
+    <header><h2>Registro de RNCs</h2><p class="sub">RNCs abertas por mês e quantas pessoas diferentes registraram · poucas pessoas registrando pode indicar subnotificação</p></header>
+    <div class="grafico baixo"></div>
+  </section>
+</div>
+{% endblock %}
+
+{% block aguardando %}
+<section class="pr-aguardando">
+  <h3>Observações</h3>
+  <ul>
+    <li>RNCs canceladas não entram nesta página.</li>
+    <li>As siglas de categoria e origem aparecem como estão no sistema até a Qualidade confirmar o nome de cada uma.</li>
+  </ul>
+</section>
+{% endblock %}
+
+{% block painel_script %}
+<script>
+(function () {
+  const seletor = document.querySelector("[data-periodo]");
+  seletor.value = new URLSearchParams(location.search).get("periodo") || "12m";
+  seletor.addEventListener("change", () => Painel.filtrar("periodo", seletor.value));
+
+  Painel.iniciar(function (d) {
+    const { fmt, barras, semDados, tabela, kpi } = Painel;
+    seletor.value = d.periodo.codigo;
+    const corta = (t) => (t.length > 34 ? t.slice(0, 32) + "…" : t);
+
+    kpi("total", fmt.int(d.total), d.periodo.rotulo.toLowerCase());
+    const top = d.categorias.findIndex((c) => c.pct_acumulado >= 80);
+    kpi("pareto", top < 0 ? "—" : `${top + 1} de ${d.categorias.length}`,
+      top < 0 ? "" : "categorias somam 80% das RNCs");
+    kpi("reincidencia", fmt.int(d.reincidencia.length),
+      `combinações de local e categoria · ${fmt.int(d.reincidencia.reduce((s, r) => s + r.ocorrencias, 0))} RNCs`);
+    const t = d.tratamento;
+    kpi("eficacia", fmt.pct(t.eficacia), t.concluidas ? `${fmt.int(t.sem_eficacia)} de ${fmt.int(t.concluidas)} concluídas sem verificação` : "nenhuma concluída no período");
+
+    // barras horizontais "total × ainda em aberto"
+    function ranking(id, linhas, campoNome, vazio) {
+      if (!linhas.length) { semDados(id, vazio); }
+      else barras(id, { horizontal: true, rotulos: linhas.map((l) => corta(String(l[campoNome]))), series: [
+        { nome: "Concluídas", cor: "--serie-1", dados: linhas.map((l) => l.rncs - l.em_aberto) },
+        { nome: "Em aberto", cor: "--serie-2", dados: linhas.map((l) => l.em_aberto) },
+      ], empilhado: true });
+      tabela(id, [
+        { campo: campoNome, titulo: "Nome", formato: "texto" }, { campo: "rncs", titulo: "RNCs", formato: "int" },
+        { campo: "em_aberto", titulo: "Em aberto", formato: "int" },
+        ...(linhas[0] && "pct_acumulado" in linhas[0]
+          ? [{ campo: "pct", titulo: "%", formato: "pct" }, { campo: "pct_acumulado", titulo: "% acumulado", formato: "pct" }] : []),
+      ], linhas);
+    }
+    ranking("c-categorias", d.categorias, "categoria", "Nenhuma RNC no período.");
+    ranking("c-detector", d.detector, "codigo", "Nenhuma RNC no período.");
+    ranking("c-origem", d.origem, "codigo", "Nenhuma RNC no período.");
+    ranking("c-criticidade", d.criticidade, "codigo", "Nenhuma RNC no período.");
+    ranking("c-locais", d.locais, "nome", "Nenhuma RNC no período.");
+    ranking("c-equipamentos", d.equipamentos, "nome", "Nenhuma RNC no período.");
+    ranking("c-projetos", d.projetos, "nome", "Nenhuma RNC no período.");
+
+    const etapas = [["correcao", "Correção imediata"], ["causa", "Causas principais"], ["ishikawa", "Ishikawa"],
+      ["acao_corretiva", "Ação corretiva"], ["eficacia", "Verificação de eficácia"], ["evidencia", "Evidência de eficácia anexada"]];
+    if (!t.concluidas) semDados("c-tratamento", "Nenhuma RNC concluída no período.");
+    else barras("c-tratamento", { horizontal: true, formato: "pct", max: 100, rotulos: etapas.map(([, n]) => n),
+      series: [{ nome: "Concluídas com a etapa", dados: etapas.map(([c]) => t[c]) }] });
+    tabela("c-tratamento", [{ campo: "etapa", titulo: "Etapa", formato: "texto" }, { campo: "pct", titulo: "% das concluídas", formato: "pct" }],
+      t.concluidas ? etapas.map(([c, n]) => ({ etapa: n, pct: t[c] })) : []);
+
+    tabela("c-reincidencia", [
+      { campo: "local", titulo: "Local", formato: "texto" }, { campo: "categoria", titulo: "Categoria", formato: "texto" },
+      { campo: "ocorrencias", titulo: "RNCs", formato: "int" }, { campo: "em_aberto", titulo: "Em aberto", formato: "int" },
+      { campo: "primeira", titulo: "Primeira", formato: "data" }, { campo: "ultima", titulo: "Última", formato: "data" },
+    ], d.reincidencia, { destacar: (l) => l.em_aberto > 0 });
+    document.querySelector("#c-reincidencia details")?.setAttribute("open", "");
+
+    if (!d.registro.length) semDados("c-registro", "Nenhuma RNC no período.");
+    else barras("c-registro", { rotulos: d.registro.map((m) => fmt.mes(m.mes)), series: [
+      { nome: "RNCs", cor: "--serie-1", dados: d.registro.map((m) => m.rncs) },
+      { nome: "Pessoas que registraram", cor: "--serie-4", tipo: "linha", dados: d.registro.map((m) => m.pessoas) },
+    ] });
+    tabela("c-registro", [{ campo: "mes", titulo: "Mês", formato: "mes" }, { campo: "rncs", titulo: "RNCs", formato: "int" },
+      { campo: "pessoas", titulo: "Pessoas", formato: "int" }], d.registro);
+  });
+})();
+</script>
+{% endblock %}

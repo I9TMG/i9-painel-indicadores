@@ -1,0 +1,78 @@
+{% extends "paineis/base_painel.html" %}
+
+{% block painel %}
+<div class="pr-kpis">
+  <div class="kpi" data-kpi="vagas"><span class="kpi-rotulo">Vagas abertas</span><span class="kpi-valor">—</span><span class="kpi-nota"></span></div>
+  <div class="kpi" data-kpi="candidaturas"><span class="kpi-rotulo">Candidaturas (30 dias)</span><span class="kpi-valor">—</span><span class="kpi-nota"></span></div>
+  <div class="kpi" data-kpi="por_vaga"><span class="kpi-rotulo">Candidaturas por vaga aberta</span><span class="kpi-valor">—</span><span class="kpi-nota"></span></div>
+  <div class="kpi" data-kpi="solicitacoes"><span class="kpi-rotulo">Solicitações de vaga pendentes</span><span class="kpi-valor">—</span><span class="kpi-nota"></span></div>
+</div>
+
+<div class="pr-grade">
+  <section class="cartao largo" id="c-vagas">
+    <header><h2>Vagas abertas</h2><p class="sub">● vaga aberta há mais de 60 dias</p></header>
+  </section>
+  <section class="cartao" id="c-cand-mes">
+    <header><h2>Candidaturas recebidas</h2><p class="sub">Por mês · 12 meses</p></header>
+    <div class="grafico"></div>
+  </section>
+  <section class="cartao" id="c-status">
+    <header><h2>Candidaturas por situação</h2><p class="sub">Últimos 12 meses · códigos sem descrição confirmada aparecem como estão no sistema</p></header>
+    <div class="grafico"></div>
+  </section>
+  <section class="cartao" id="c-motivo">
+    <header><h2>Solicitações de vaga por motivo</h2><p class="sub">Últimos 12 meses</p></header>
+    <div class="grafico baixo"></div>
+  </section>
+</div>
+{% endblock %}
+
+{% block aguardando %}
+<section class="pr-aguardando">
+  <h3>Indicadores que aparecem quando o RH passar a registrar no sistema</h3>
+  <ul>
+    <li>Tempo para preencher uma vaga, origem das contratações e motivos de fechamento: nenhuma vaga foi fechada pelo sistema e nenhuma contratação foi registrada.</li>
+    <li>Tempo até a aprovação de uma solicitação de vaga: as solicitações atuais vieram do sistema antigo e não têm data de decisão.</li>
+  </ul>
+</section>
+{% endblock %}
+
+{% block painel_script %}
+<script>
+Painel.iniciar(function (d) {
+  const { fmt, barras, semDados, tabela, kpi } = Painel;
+  const r = d.resumo;
+  kpi("vagas", fmt.int(r.vagas_abertas));
+  kpi("candidaturas", fmt.int(r.candidaturas_30d));
+  kpi("por_vaga", fmt.dec1(r.candidaturas_por_vaga), "candidaturas totais ÷ vagas abertas");
+  kpi("solicitacoes", fmt.int(r.solicitacoes_pendentes), `${fmt.int(r.solicitacoes_12m)} solicitações nos últimos 12 meses`);
+
+  const cartao = document.getElementById("c-vagas");
+  let caixa = cartao.querySelector(".lista");
+  if (!caixa) { caixa = document.createElement("div"); caixa.className = "lista"; cartao.appendChild(caixa); }
+  caixa.innerHTML = '<div class="tabela-rolagem"></div>';
+  tabela(caixa, [
+    { campo: "titulo", titulo: "Vaga", formato: "texto" }, { campo: "setor", titulo: "Setor", formato: "texto" },
+    { campo: "posicoes", titulo: "Posições", formato: "int" }, { campo: "dias_em_aberto", titulo: "Dias em aberto", formato: "int" },
+    { campo: "candidaturas", titulo: "Candidaturas", formato: "int" }, { campo: "candidaturas_7d", titulo: "Últimos 7 dias", formato: "int" },
+  ], d.vagas, { destacar: (v) => v.dias_em_aberto > 60 });
+
+  barras("c-cand-mes", { rotulos: d.candidaturas_mes.map((m) => fmt.mes(m.mes)),
+    series: [{ nome: "Candidaturas", dados: d.candidaturas_mes.map((m) => m.candidaturas) }] });
+  tabela("c-cand-mes", [{ campo: "mes", titulo: "Mês", formato: "mes" }, { campo: "candidaturas", titulo: "Candidaturas", formato: "int" }], d.candidaturas_mes);
+
+  if (!d.status_candidaturas.length) semDados("c-status");
+  else barras("c-status", { horizontal: true, rotulos: d.status_candidaturas.map((s) => s.status),
+    series: [{ nome: "Candidaturas", dados: d.status_candidaturas.map((s) => s.candidaturas) }] });
+  tabela("c-status", [{ campo: "status", titulo: "Situação", formato: "texto" }, { campo: "candidaturas", titulo: "Candidaturas", formato: "int" }], d.status_candidaturas);
+
+  if (!d.solicitacoes_motivo.length) semDados("c-motivo");
+  else barras("c-motivo", { horizontal: true, rotulos: d.solicitacoes_motivo.map((s) => s.motivo),
+    series: [{ nome: "Solicitações", dados: d.solicitacoes_motivo.map((s) => s.solicitacoes) }] });
+  tabela("c-motivo", [
+    { campo: "motivo", titulo: "Motivo", formato: "texto" }, { campo: "solicitacoes", titulo: "Solicitações", formato: "int" },
+    { campo: "posicoes", titulo: "Posições", formato: "int" },
+  ], d.solicitacoes_motivo);
+});
+</script>
+{% endblock %}

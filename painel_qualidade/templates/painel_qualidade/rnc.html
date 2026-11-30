@@ -1,0 +1,109 @@
+{% extends "paineis/base_painel.html" %}
+
+{% block painel %}
+<div class="pr-kpis">
+  <div class="kpi" data-kpi="aberto"><span class="kpi-rotulo">RNCs em aberto</span><span class="kpi-valor">—</span><span class="kpi-nota"></span></div>
+  <div class="kpi alerta" data-kpi="atrasadas"><span class="kpi-rotulo">Atrasadas</span><span class="kpi-valor">—</span><span class="kpi-nota"></span></div>
+  <div class="kpi" data-kpi="mes"><span class="kpi-rotulo">Abertas no mês</span><span class="kpi-valor">—</span><span class="kpi-nota"></span></div>
+  <div class="kpi" data-kpi="prazo"><span class="kpi-rotulo">Concluídas no prazo</span><span class="kpi-valor">—</span><span class="kpi-nota"></span></div>
+  <div class="kpi" data-kpi="tempo"><span class="kpi-rotulo">Tempo típico até concluir</span><span class="kpi-valor">—</span><span class="kpi-nota"></span></div>
+</div>
+
+<div class="pr-grade">
+  <section class="cartao largo" id="c-evolucao">
+    <header><h2>Abertas, concluídas e estoque em aberto</h2><p class="sub">Por mês · 24 meses · a linha mostra quantas RNCs estavam em aberto no fim de cada mês</p></header>
+    <div class="grafico"></div>
+  </section>
+  <section class="cartao" id="c-idade">
+    <header><h2>Há quanto tempo as RNCs abertas estão abertas</h2><p class="sub">Por criticidade</p></header>
+    <div class="grafico"></div>
+  </section>
+  <section class="cartao" id="c-prazo">
+    <header><h2>Concluídas no prazo × fora do prazo</h2><p class="sub">Por mês de conclusão · 12 meses</p></header>
+    <div class="grafico"></div>
+  </section>
+  <section class="cartao" id="c-tempo">
+    <header><h2>Dias até concluir, por criticidade</h2><p class="sub">Mediana (metade das RNCs leva menos que isso) · concluídas nos últimos 12 meses</p></header>
+    <div class="grafico baixo"></div>
+  </section>
+  <section class="cartao" id="c-dados">
+    <header><h2>Cadastro a corrigir</h2><p class="sub">Registros que distorcem os indicadores de prazo</p></header>
+    <div class="lista-dados"></div>
+  </section>
+  <section class="cartao largo" id="c-responsaveis">
+    <header><h2>RNCs em aberto por responsável</h2><p class="sub">Uma RNC com dois responsáveis conta para os dois · ● tem RNC atrasada</p></header>
+  </section>
+</div>
+{% endblock %}
+
+{% block painel_script %}
+<script>
+Painel.iniciar(function (d) {
+  const { fmt, barras, semDados, tabela, kpi, ORDINAL } = Painel;
+  const r = d.resumo;
+  kpi("aberto", fmt.int(r.em_aberto), `${fmt.int(r.abertas_alta)} de criticidade alta`);
+  kpi("atrasadas", fmt.int(r.atrasadas), `prazo vencido · ${fmt.int(r.abertas_sem_prazo)} abertas sem prazo definido`);
+  kpi("mes", fmt.int(r.abertas_no_mes), `${fmt.int(r.concluidas_no_mes)} concluídas no mês`);
+  kpi("prazo", fmt.pct(r.pct_no_prazo_12m),
+    `12 meses · ${fmt.int(r.concluidas_12m_com_prazo)} de ${fmt.int(r.concluidas_12m)} concluídas tinham prazo`);
+  kpi("tempo", r.dias_mediana_12m === null ? "—" : `${fmt.int(r.dias_mediana_12m)} dias`,
+    `mediana · 12 meses · média de ${fmt.dec1(r.dias_media_12m)} dias`);
+
+  const ev = d.evolucao;
+  barras("c-evolucao", { rotulos: ev.map((m) => fmt.mes(m.mes)), series: [
+    { nome: "Abertas", cor: "--serie-2", dados: ev.map((m) => m.abertas) },
+    { nome: "Concluídas", cor: "--serie-1", dados: ev.map((m) => m.concluidas) },
+    { nome: "Em aberto no fim do mês", cor: "--texto-2", tipo: "linha", dados: ev.map((m) => m.em_aberto_fim_mes) },
+  ] });
+  tabela("c-evolucao", [
+    { campo: "mes", titulo: "Mês", formato: "mes" }, { campo: "abertas", titulo: "Abertas", formato: "int" },
+    { campo: "concluidas", titulo: "Concluídas", formato: "int" }, { campo: "em_aberto_fim_mes", titulo: "Em aberto no fim do mês", formato: "int" },
+  ], ev);
+
+  const faixas = [["ate_30", "Até 30 dias"], ["de_31_a_90", "31 a 90 dias"], ["de_91_a_180", "91 a 180 dias"], ["mais_de_180", "Mais de 180 dias"]];
+  if (!d.idade.length) semDados("c-idade", "Nenhuma RNC em aberto.");
+  else barras("c-idade", { horizontal: true, empilhado: true, rotulos: d.idade.map((i) => i.criticidade),
+    series: faixas.map(([campo, nome], k) => ({ nome, cor: ORDINAL[k + 1], dados: d.idade.map((i) => i[campo]) })) });
+  tabela("c-idade", [{ campo: "criticidade", titulo: "Criticidade", formato: "texto" },
+    ...faixas.map(([campo, nome]) => ({ campo, titulo: nome, formato: "int" })), { campo: "total", titulo: "Total", formato: "int" }], d.idade);
+
+  barras("c-prazo", { empilhado: true, rotulos: d.prazo_mes.map((m) => fmt.mes(m.mes)), series: [
+    { nome: "No prazo", cor: "--serie-3", dados: d.prazo_mes.map((m) => m.no_prazo) },
+    { nome: "Fora do prazo", cor: "--serie-2", dados: d.prazo_mes.map((m) => m.fora_do_prazo) },
+    { nome: "Sem prazo definido", cor: "--eixo", dados: d.prazo_mes.map((m) => m.sem_prazo) },
+  ] });
+  tabela("c-prazo", [
+    { campo: "mes", titulo: "Mês", formato: "mes" }, { campo: "no_prazo", titulo: "No prazo", formato: "int" },
+    { campo: "fora_do_prazo", titulo: "Fora do prazo", formato: "int" }, { campo: "sem_prazo", titulo: "Sem prazo", formato: "int" },
+  ], d.prazo_mes);
+
+  if (!d.tempo.length) semDados("c-tempo", "Nenhuma RNC concluída nos últimos 12 meses.");
+  else barras("c-tempo", { horizontal: true, rotulos: d.tempo.map((t) => t.criticidade),
+    series: [{ nome: "Mediana de dias", dados: d.tempo.map((t) => t.dias_mediana) }] });
+  tabela("c-tempo", [
+    { campo: "criticidade", titulo: "Criticidade", formato: "texto" }, { campo: "concluidas", titulo: "Concluídas", formato: "int" },
+    { campo: "dias_mediana", titulo: "Mediana (dias)", formato: "int" }, { campo: "dias_media", titulo: "Média (dias)", formato: "dec1" },
+    { campo: "dias_maximo", titulo: "Máximo (dias)", formato: "int" },
+  ], d.tempo);
+
+  const q = d.qualidade_dados;
+  const itens = [
+    [q.concluidas_sem_data, "concluídas sem data de encerramento"],
+    [q.encerramento_antes_abertura, "com encerramento antes da abertura"],
+    [q.encerramento_no_futuro, "com data de encerramento no futuro"],
+    [q.abertas_sem_responsavel, "em aberto sem responsável"],
+  ];
+  document.querySelector("#c-dados .lista-dados").innerHTML = itens.every(([n]) => !n)
+    ? '<p class="vazio">Nenhum problema encontrado.</p>'
+    : '<ul class="pr-lista">' + itens.filter(([n]) => n).map(([n, t]) => `<li><strong>${fmt.int(n)}</strong> ${n === 1 ? "RNC" : "RNCs"} ${t}</li>`).join("") +
+      "</ul><p class=\"nota-privacidade\">As RNCs com data incoerente ficam de fora dos cálculos de prazo e tempo até o cadastro ser corrigido.</p>";
+
+  tabela("c-responsaveis", [
+    { campo: "responsavel", titulo: "Responsável", formato: "texto" }, { campo: "em_aberto", titulo: "Em aberto", formato: "int" },
+    { campo: "atrasadas", titulo: "Atrasadas", formato: "int" }, { campo: "alta", titulo: "Criticidade alta", formato: "int" },
+    { campo: "dias_da_mais_antiga", titulo: "Dias da mais antiga", formato: "int" },
+  ], d.responsaveis, { destacar: (l) => l.atrasadas > 0 });
+  document.querySelector("#c-responsaveis details")?.setAttribute("open", "");
+});
+</script>
+{% endblock %}
